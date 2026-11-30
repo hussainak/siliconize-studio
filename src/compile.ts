@@ -7,7 +7,7 @@ import * as vscode from "vscode";
 import { Ctx, cfg, isCancel, message } from "./ctx";
 import { EnvDeclined, reportError } from "./envManager";
 import { FunctionDef, findFunctions, functionAtLine } from "./lensModel";
-import { CompileResult, Diagnostic, RpcError, SimulateResult, VerifyResult, VerifyStep, VerifyStepNotification, NOTIFY_VERIFY_STEP } from "./protocol";
+import { CompileResult, Diagnostic, RpcError, VerifyStepName, SimulateResult, VerifyResult, VerifyStep, VerifyStepNotification, NOTIFY_VERIFY_STEP } from "./protocol";
 import { CompileEntry } from "./store";
 
 export interface Target {
@@ -243,6 +243,7 @@ export async function runVerify(
   inputHash: string,
   token?: vscode.CancellationToken,
   onStep?: (s: VerifyStepNotification) => void,
+  steps: VerifyStepName[] = ["ir", "rtl", "netlist"],
 ): Promise<VerifyStep[] | undefined> {
   const sub = ctx.client.onNotification(NOTIFY_VERIFY_STEP, (p) => {
     const s = p as VerifyStepNotification;
@@ -250,7 +251,7 @@ export async function runVerify(
     onStep?.(s);
   });
   try {
-    const r: VerifyResult = await ctx.client.request("verify", { inputHash, steps: ["ir", "rtl", "netlist"], vectors: 1000, seed: 1 }, token);
+    const r: VerifyResult = await ctx.client.request("verify", { inputHash, steps, vectors: 1000, seed: 1 }, token);
     return r.steps;
   } catch (e) {
     if (!isCancel(e)) {

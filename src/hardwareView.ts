@@ -24,7 +24,9 @@ import {
   VIEW_KINDS,
   dataflowData,
   panelContext,
+  loadOutcome,
   revealPath,
+  verifyStepsFor,
   viewErrorText,
 } from "./viewModel";
 import { makeNonce, page } from "./webviewHtml";
@@ -327,12 +329,15 @@ export class HardwareViews {
     this.sendViews(p);
     const top = t.fn.name;
     const inputHash = hashOf(entry);
-    try {
-      p.fit = await this.ctx.client.request("fit", { inputHash });
-    } catch (e) {
-      this.ctx.log.appendLine(`fit: ${message(e)}`);
+    const wanted = verifyStepsFor(entry.result.kind);
+    if (entry.result.kind !== "cycle") {
+      try {
+        p.fit = await this.ctx.client.request("fit", { inputHash });
+      } catch (e) {
+        this.ctx.log.appendLine(`fit: ${message(e)}`);
+      }
     }
-    p.verify = ["ir", "rtl", "netlist"].map((step) => ({ step, state: "running" }));
+    p.verify = wanted.map((step) => ({ step, state: "running" }));
     this.postContext(p);
     const steps = await vscode.window.withProgress(
       { location: vscode.ProgressLocation.Notification, title: `Siliconize: verifying ${top}`, cancellable: true },
@@ -340,7 +345,7 @@ export class HardwareViews {
         runVerify(this.ctx, inputHash, token, (s) => {
           p.verify = p.verify?.map((v) => (v.step === s.step ? { step: s.step, state: s.state, detail: s.detail } : v));
           this.postContext(p);
-        }),
+        }, wanted),
     );
     if (!steps) {
       p.verify = undefined;
@@ -398,10 +403,17 @@ export class HardwareViews {
           { location: vscode.ProgressLocation.Notification, title: `Siliconize: ${flash ? "writing flash" : "loading"} ${top}`, cancellable: true },
           (_pr, token) => ctx.client.request("run_board", { inputHash: hashOf(entry), port, build: true, ...(flash ? { flash: true } : {}) }, token),
         );
-        const link = r.link;
-        const text = `${r.matched}/${r.total} matched, ${r.callsPerSecond} calls/s, link retries ${link.retries}`;
-        const ok = r.matched === r.total;
         p.timing = r.timing ?? p.timing;
+        const out = loadOutcome(r);
+        if (r.check === "pins") {
+          // The pins are the result: nothing was exchanged over the link, so there is nothing to compare or to call.
+          this.postContext(p);
+          void vscode.window.showInformationMessage(`${top}: ${out.text}`);
+          return out.text;
+        }
+        const link = r.link;
+        const text = out.text;
+        const ok = out.ok;
         p.verify = [...(p.verify ?? []).filter((s) => s.step !== "board"), { step: "board", state: ok ? "pass" : "fail", detail: text }];
         if (!ok) {
           this.postContext(p);

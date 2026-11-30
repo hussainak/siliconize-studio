@@ -19,7 +19,7 @@ import { renderReport } from "../../src/modelReport";
 import { CompileResult, RpcError, VerifyStepNotification, NOTIFY_VERIFY_STEP } from "../../src/protocol";
 import { ServiceClient } from "../../src/serviceClient";
 import { parseSourceMap } from "../../src/sourceMap";
-import { dataflowData, panelContext, viewErrorText } from "../../src/viewModel";
+import { dataflowData, loadOutcome, panelContext, verifyStepsFor, viewErrorText } from "../../src/viewModel";
 import { DataflowData, dataflowView, scheduleChart } from "../../webview/src/model/dataflow";
 import { PlacementData, buildDevice } from "../../webview/src/model/device";
 import { timingView } from "../../webview/src/model/timing";
@@ -251,6 +251,7 @@ describe("the extension's client against the real siliconize service", function 
       session.load(async () => {
         runs++;
         const run = await client.request("run_board", { inputHash: r.inputHash, port: "sim", build: true, limit: 200 });
+        assert.ok(run.check !== "pins");
         assert.deepStrictEqual([run.board, run.port, run.matched, run.total], ["icebreaker", "sim", 200, 200]);
         assert.deepStrictEqual([run.link.retries, run.link.crcErrors, run.link.timeouts, run.link.outOfStep], [0, 0, 0, 0]);
         assert.ok(run.identity?.matches && run.callsPerSecond > 0);
@@ -274,6 +275,22 @@ describe("the extension's client against the real siliconize service", function 
     assert.ok(session.canLoad() && loadGate(ctx, session.state).enabled);
     await load();
     assert.deepStrictEqual([session.state, session.detail, runs], ["done", "200/200", 1]);
+  });
+
+  it("a design on pins (blinky): verified as RTL and netlist, and run_board on the simulated board only answers the pins result", async () => {
+    const r = await compile(example("blinky.py"), "blinky", "icebreaker");
+    assert.strictEqual(r.kind, "cycle");
+    const v = await client.request("verify", { inputHash: r.inputHash, steps: verifyStepsFor(r.kind), vectors: 50 });
+    assert.deepStrictEqual(v.steps.map((s) => [s.step, s.state]), [["rtl", "pass"], ["netlist", "pass"]], JSON.stringify(v.steps));
+    const run = await client.request("run_board", { inputHash: r.inputHash, port: "sim", build: true });
+    assert.ok(run.check === "pins");
+    assert.deepStrictEqual([run.board, run.port, run.loaded], ["icebreaker", "sim", false]);
+    assert.match(run.message, /pins are the observable result/);
+    const session = new FpgaSession();
+    session.beginBuild();
+    session.finishBuild(true, v.steps);
+    await session.load(async () => loadOutcome(run).text);
+    assert.deepStrictEqual([session.state, session.detail], ["done", run.message]);
   });
 
   it("verify: a step that cannot run is notRun, and keeps the gate closed", async () => {

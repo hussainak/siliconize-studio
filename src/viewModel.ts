@@ -4,7 +4,7 @@
 // What the hardware view webview is sent (webview/src/protocol.ts is the other end) and how
 // service results become it. No vscode import: unit-testable.
 import * as path from "path";
-import { BoardInfo, FitResult, IrGraphResult, ScheduleResult, StepState, Timing } from "./protocol";
+import { BoardInfo, FitResult, IrGraphResult, RunBoardResult, ScheduleResult, StepState, Timing, VerifyStepName } from "./protocol";
 
 export type HardwareViewKind = "schematic" | "dataflow" | "device";
 export const VIEW_KINDS: HardwareViewKind[] = ["schematic", "dataflow", "device"];
@@ -91,4 +91,28 @@ export function revealPath(file: string, designFile: string): string {
     return file;
   }
   return path.basename(file) === path.basename(designFile) ? designFile : path.join(path.dirname(designFile), file);
+}
+
+/**
+ * The verification steps that apply to a design. A cycle-level design (pins) has no IR to compare, so it is
+ * checked as RTL and as the vendor netlist; every step asked for must still pass before loading.
+ */
+export function verifyStepsFor(kind: string | undefined): VerifyStepName[] {
+  return kind === "cycle" ? ["rtl", "netlist"] : ["ir", "rtl", "netlist"];
+}
+
+/** What the view shows once the service answered "Load onto FPGA". */
+export interface LoadOutcome {
+  /** The text of the done state. */
+  text: string;
+  ok: boolean;
+  /** A design on pins: the pins are the result; there is no vector exchange to report. */
+  pins: boolean;
+}
+
+export function loadOutcome(r: RunBoardResult): LoadOutcome {
+  if (r.check === "pins") {
+    return { text: r.message, ok: true, pins: true };
+  }
+  return { text: `${r.matched}/${r.total} matched, ${r.callsPerSecond} calls/s, link retries ${r.link.retries}`, ok: r.matched === r.total, pins: false };
 }

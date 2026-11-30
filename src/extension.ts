@@ -2,7 +2,7 @@
 // Copyright 2026 Hussain Khan and contributors
 
 import * as vscode from "vscode";
-import { BoardBar, selectBoard, loadBoards } from "./boardBar";
+import { BoardBar, SidebarEntry, selectBoard, loadBoards } from "./boardBar";
 import { SiliconizeCodeLensProvider } from "./codelens";
 import { compileCommand, resolveTarget, simulateCommand, verifyCommand } from "./compile";
 import { ConfirmationState } from "./confirm";
@@ -12,6 +12,8 @@ import { EnvManager, reportError } from "./envManager";
 import { HardwareViews, PanelSnapshot, prepareCommand } from "./hardwareView";
 import { importModelCommand } from "./importModel";
 import { SiliconizeHoverProvider } from "./hover";
+import { SiliconizeSidebar, revealFunction } from "./sidebar";
+import { TreeNode } from "./sidebarModel";
 import { insertSnippetCommand } from "./snippet";
 import { ServiceClient } from "./serviceClient";
 import { ResultStore } from "./store";
@@ -24,6 +26,8 @@ type Arg = { uri?: string; name?: string } | undefined;
 export interface StudioApi {
   store: ResultStore;
   hardwareView(file: string, top: string): PanelSnapshot | undefined;
+  /** The tree of the Siliconize sidebar. */
+  sidebarTree(): Promise<TreeNode[]>;
 }
 
 export function activate(context: vscode.ExtensionContext): StudioApi {
@@ -48,6 +52,8 @@ export function activate(context: vscode.ExtensionContext): StudioApi {
   const bar = new BoardBar(ctx);
   const views = new HardwareViews(ctx, bar);
   const verilog = new VerilogView(ctx);
+  const sidebar = new SiliconizeSidebar(ctx);
+  const entry = new SidebarEntry();
 
   client.onCrash((detail) => {
     void vscode.window
@@ -90,7 +96,10 @@ export function activate(context: vscode.ExtensionContext): StudioApi {
     await ctx.confirmations.clear();
     void vscode.window.showInformationMessage("Board confirmations forgotten.");
   }));
-  reg("siliconizeStudio.doctor", guarded(() => showDoctor(ctx, env)));
+  reg("siliconizeStudio.doctor", guarded(() => showDoctor(ctx, env, (r) => sidebar.setDoctor(r))));
+  reg("siliconizeStudio.showSidebar", () => vscode.commands.executeCommand("workbench.view.extension.siliconize"));
+  reg("siliconizeStudio.refreshSidebar", () => sidebar.refresh());
+  reg("siliconizeStudio.revealFunction", guarded((n: { uri?: string; line?: number } | undefined) => revealFunction(n)));
   reg("siliconizeStudio.setupEnvironment", guarded(async () => {
     await env.setup(false);
     await client.restart();
@@ -104,7 +113,9 @@ export function activate(context: vscode.ExtensionContext): StudioApi {
     await client.start();
     void vscode.window.showInformationMessage("The siliconize service restarted.");
   }));
-  reg("siliconizeStudio.importModel", guarded((u?: vscode.Uri) => importModelCommand(ctx, u)));
+  // (from the sidebar the argument is the tree node, from the Explorer a Uri)
+  reg("siliconizeStudio.importModel", guarded((a?: vscode.Uri | { uri?: string }) =>
+    importModelCommand(ctx, a instanceof vscode.Uri ? a : a?.uri ? vscode.Uri.parse(a.uri) : undefined)));
   reg("siliconizeStudio.showLog", () => log.show(true));
   reg("siliconizeStudio.clearDiagnostics", () => ctx.diagnostics.clear());
 
@@ -112,6 +123,8 @@ export function activate(context: vscode.ExtensionContext): StudioApi {
     log,
     ctx.diagnostics,
     bar,
+    entry,
+    sidebar,
     verilog,
     { dispose: () => client.stop() },
     vscode.languages.registerCodeLensProvider({ language: "python", scheme: "file" }, new SiliconizeCodeLensProvider(ctx)),
@@ -129,7 +142,7 @@ export function activate(context: vscode.ExtensionContext): StudioApi {
     }),
   );
   log.appendLine(`Siliconize Studio ${context.extension.packageJSON.version} ready`);
-  return { store, hardwareView: (file, top) => views.snapshot(file, top) };
+  return { store, hardwareView: (file, top) => views.snapshot(file, top), sidebarTree: () => sidebar.roots() };
 }
 
 export function deactivate(): void {

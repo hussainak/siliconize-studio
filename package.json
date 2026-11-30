@@ -2,7 +2,7 @@
   "name": "siliconize-studio",
   "displayName": "Siliconize Studio",
   "description": "Put trained ML models and Python functions on an FPGA: convert, check the hardware against the Python, see it as a schematic, and load it onto a board.",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "publisher": "hussainak",
   "icon": "images/icon.png",
   "galleryBanner": {
@@ -58,7 +58,8 @@
       {
         "command": "siliconizeStudio.compile",
         "title": "Compile",
-        "category": "Siliconize"
+        "category": "Siliconize",
+        "icon": "$(play)"
       },
       {
         "command": "siliconizeStudio.simulate",
@@ -73,7 +74,8 @@
       {
         "command": "siliconizeStudio.viewHardware",
         "title": "View hardware",
-        "category": "Siliconize"
+        "category": "Siliconize",
+        "icon": "$(eye)"
       },
       {
         "command": "siliconizeStudio.switchHardwareView",
@@ -87,8 +89,9 @@
       },
       {
         "command": "siliconizeStudio.prepareForFpga",
-        "title": "Prepare for FPGA (build, verify, open the hardware view)",
-        "category": "Siliconize"
+        "title": "Prepare for FPGA",
+        "category": "Siliconize",
+        "icon": "$(chip)"
       },
       {
         "command": "siliconizeStudio.insertSnippet",
@@ -133,7 +136,8 @@
       {
         "command": "siliconizeStudio.importModel",
         "title": "Import model",
-        "category": "Siliconize"
+        "category": "Siliconize",
+        "icon": "$(package)"
       },
       {
         "command": "siliconizeStudio.showLog",
@@ -144,6 +148,22 @@
         "command": "siliconizeStudio.clearDiagnostics",
         "title": "Clear diagnostics",
         "category": "Siliconize"
+      },
+      {
+        "command": "siliconizeStudio.showSidebar",
+        "title": "Show the Siliconize sidebar",
+        "category": "Siliconize"
+      },
+      {
+        "command": "siliconizeStudio.refreshSidebar",
+        "title": "Refresh the sidebar",
+        "category": "Siliconize",
+        "icon": "$(refresh)"
+      },
+      {
+        "command": "siliconizeStudio.revealFunction",
+        "title": "Go to function",
+        "category": "Siliconize"
       }
     ],
     "menus": {
@@ -152,6 +172,53 @@
           "command": "siliconizeStudio.importModel",
           "when": "resourceExtname =~ /^\\.(onnx|tflite|keras|h5|pt2)$/",
           "group": "siliconize"
+        }
+      ],
+      "editor/title": [
+        {
+          "command": "siliconizeStudio.prepareForFpga",
+          "when": "resourceLangId == python",
+          "group": "navigation@1"
+        },
+        {
+          "command": "siliconizeStudio.viewHardware",
+          "when": "resourceLangId == python",
+          "group": "1_siliconize@1"
+        }
+      ],
+      "view/title": [
+        {
+          "command": "siliconizeStudio.refreshSidebar",
+          "when": "view == siliconizeStudio.hardware",
+          "group": "navigation"
+        }
+      ],
+      "view/item/context": [
+        {
+          "command": "siliconizeStudio.compile",
+          "when": "view == siliconizeStudio.hardware && viewItem == siliconizeFunction",
+          "group": "inline@1"
+        },
+        {
+          "command": "siliconizeStudio.viewHardware",
+          "when": "view == siliconizeStudio.hardware && viewItem == siliconizeFunction",
+          "group": "inline@2"
+        },
+        {
+          "command": "siliconizeStudio.prepareForFpga",
+          "when": "view == siliconizeStudio.hardware && viewItem == siliconizeFunction",
+          "group": "inline@3"
+        },
+        {
+          "command": "siliconizeStudio.importModel",
+          "when": "view == siliconizeStudio.hardware && viewItem == siliconizeModel",
+          "group": "inline@1"
+        }
+      ],
+      "commandPalette": [
+        {
+          "command": "siliconizeStudio.revealFunction",
+          "when": "false"
         }
       ]
     },
@@ -233,7 +300,33 @@
           "description": "Log every message exchanged with the service in the output channel."
         }
       }
-    }
+    },
+    "viewsContainers": {
+      "activitybar": [
+        {
+          "id": "siliconize",
+          "title": "Siliconize",
+          "icon": "images/siliconize.svg"
+        }
+      ]
+    },
+    "views": {
+      "siliconize": [
+        {
+          "id": "siliconizeStudio.hardware",
+          "name": "Hardware",
+          "icon": "images/siliconize.svg",
+          "contextualTitle": "Siliconize"
+        }
+      ]
+    },
+    "viewsWelcome": [
+      {
+        "view": "siliconizeStudio.hardware",
+        "when": "siliconizeStudio.scanned && siliconizeStudio.empty",
+        "contents": "Siliconize turns a Python function or a trained model into hardware for an FPGA.\n\nTo start, open a Python file with a function in it and press **Prepare for FPGA** in the editor title bar, or put a model file (.onnx, .tflite, .keras, .h5, .pt2) in this folder and import it from here.\n[Open a folder](command:vscode.openFolder)\n[Select a board](command:siliconizeStudio.selectBoard)\n[Toolchain check](command:siliconizeStudio.doctor)"
+      }
+    ]
   },
   "scripts": {
     "build": "node esbuild.mjs && node webview/build.mjs",

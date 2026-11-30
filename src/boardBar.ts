@@ -71,3 +71,20 @@ export async function ensureBoard(ctx: Ctx, bar?: BoardBar): Promise<BoardInfo |
   }
   return selectedBoard(ctx) ?? selectBoard(ctx, bar);
 }
+
+/** The status bar entry that opens the Siliconize sidebar. */
+export class SidebarEntry {
+  private readonly item: vscode.StatusBarItem;
+
+  constructor() {
+    this.item = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Left, 49);
+    this.item.text = "$(chip) Siliconize";
+    this.item.command = "siliconizeStudio.showSidebar";
+    this.item.tooltip = "Open the Siliconize sidebar: Python designs, models, board and toolchain";
+    this.item.show();
+  }
+
+  dispose(): void {
+    this.item.dispose();
+  }
+}

@@ -1,6 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Hussain Khan and contributors
 import * as assert from "assert";
+import * as fs from "fs";
+import * as path from "path";
+import { FpgaSession } from "../../src/fpgaSession";
+import { buildTree, doctorSummary } from "../../src/sidebarModel";
 import { ConfirmationState, MementoLike } from "../../src/confirm";
 import { formatSummary } from "../../src/format";
 import { LENS_COMMANDS, findFunctions, functionAtLine, lensesFor, parseSignature } from "../../src/lensModel";
@@ -8,7 +12,7 @@ import { parseSourceMap, sameFile } from "../../src/sourceMap";
 import { buildSnippet } from "../../src/snippetText";
 import { renderDoctor } from "../../src/doctorPanel.render";
 import { ResultStore } from "../../src/store";
-import { dataflowData, panelContext, revealPath, viewErrorText } from "../../src/viewModel";
+import { dataflowData, loadOutcome, panelContext, revealPath, verifyStepsFor, viewErrorText } from "../../src/viewModel";
 import { csp } from "../../src/webviewHtml";
 
 class Mem implements MementoLike {
@@ -237,5 +241,94 @@ describe("toolchain panel", () => {
     assert.match(html, /verilator or iverilog/);
     assert.match(html, /install Xilinx ISE 14\.7/);
     assert.match(html, /Schematic view<\/td><td class="ok">ready/);
+  });
+});
+
+describe("the sidebar tree", () => {
+  const python = [
+    { uri: "file:///w/b.py", rel: "b.py", functions: [{ name: "gcd", line: 3, summary: "design: 42 LUT" }] },
+    { uri: "file:///w/a.py", rel: "a.py", functions: [{ name: "blinky", line: 0 }, { name: "add", line: 9 }] },
+  ];
+
+  it("is empty (the welcome view) when the workspace has no design and no model", () => {
+    assert.deepStrictEqual(buildTree({ python: [], models: [] }), []);
+  });
+
+  it("lists the Python files in order with their functions, then models, board, toolchain and environment", () => {
+    const t = buildTree({ python, models: [{ uri: "file:///w/iris.onnx", rel: "iris.onnx" }], board: "icebreaker", toolchain: "all tools found" });
+    assert.deepStrictEqual(t.map((n) => n.id), ["python", "models", "board", "toolchain", "environment"]);
+    const files = t[0].children!;
+    assert.deepStrictEqual(files.map((f) => f.label), ["a.py", "b.py"]);
+    const fn = files[0].children![0];
+    assert.deepStrictEqual([fn.kind, fn.name, fn.uri, fn.line], ["function", "blinky", "file:///w/a.py", 0]);
+    assert.strictEqual(files[1].children![0].description, "design: 42 LUT");
+    assert.deepStrictEqual([t[1].children![0].command, t[1].children![0].uri], ["siliconizeStudio.importModel", "file:///w/iris.onnx"]);
+    assert.deepStrictEqual([t[2].description, t[2].command], ["icebreaker", "siliconizeStudio.selectBoard"]);
+    assert.deepStrictEqual([t[3].description, t[3].command], ["all tools found", "siliconizeStudio.doctor"]);
+    assert.deepStrictEqual(t[4].children!.map((c) => c.command), ["siliconizeStudio.setupEnvironment", "siliconizeStudio.upgradePackage"]);
+  });
+
+  it("only models: no Python section; no board: says so", () => {
+    const t = buildTree({ python: [], models: [{ uri: "file:///w/m.tflite", rel: "m.tflite" }] });
+    assert.deepStrictEqual(t.map((n) => n.id), ["models", "board", "toolchain", "environment"]);
+    assert.match(t[1].description ?? "", /none selected/);
+  });
+
+  it("summarizes a toolchain check", () => {
+    assert.strictEqual(doctorSummary({ tools: [{ name: "yosys", found: true }], features: [] }), "all tools found");
+    assert.strictEqual(doctorSummary({ tools: [{ name: "yosys", title: "Yosys", found: false }, { name: "x", found: false }], features: [] }), "Yosys, x missing");
+  });
+});
+
+describe("designs on pins in the hardware view", () => {
+  const pins = { check: "pins" as const, board: "icebreaker", port: "sim", loaded: true, message: "Loaded. The design's pins are the observable result (e.g. the LED)." };
+
+  it("the done state shows the service's message, without a vector comparison", async () => {
+    assert.deepStrictEqual(loadOutcome(pins), { text: pins.message, ok: true, pins: true });
+    const s = new FpgaSession();
+    s.beginBuild();
+    s.finishBuild(true, [{ step: "rtl", state: "pass" }, { step: "netlist", state: "pass" }]);
+    await s.load(async () => loadOutcome(pins).text);
+    assert.deepStrictEqual([s.state, s.detail], ["done", pins.message]);
+  });
+
+  it("a vector result is described as before", () => {
+    const link = { retries: 0, crcErrors: 0, timeouts: 0, outOfStep: 0 };
+    const o = loadOutcome({ board: "b", port: "p", matched: 5, total: 5, mismatches: [], callsPerSecond: 9, inFlight: 1, link, identity: null } as never);
+    assert.deepStrictEqual(o, { text: "5/5 matched, 9 calls/s, link retries 0", ok: true, pins: false });
+  });
+
+  it("a cycle-level design is verified as RTL and netlist only; every step must still pass", () => {
+    assert.deepStrictEqual(verifyStepsFor("cycle"), ["rtl", "netlist"]);
+    assert.deepStrictEqual(verifyStepsFor("dataflow"), ["ir", "rtl", "netlist"]);
+    const s = new FpgaSession();
+    s.beginBuild();
+    s.finishBuild(true, [{ step: "rtl", state: "pass" }, { step: "netlist", state: "notRun" }]);
+    assert.ok(!s.canLoad());
+  });
+});
+
+describe("what the extension contributes", () => {
+  const pkg = JSON.parse(fs.readFileSync(path.resolve(__dirname, "../../../package.json"), "utf8"));
+  const c = pkg.contributes;
+
+  it("is version 0.1.1 with an activity bar container, its icon and the Hardware tree view", () => {
+    assert.strictEqual(pkg.version, "0.1.1");
+    const container = c.viewsContainers.activitybar[0];
+    assert.strictEqual(container.id, "siliconize");
+    const icon = fs.readFileSync(path.resolve(__dirname, "../../..", container.icon), "utf8");
+    assert.match(icon, /width="24" height="24"/);
+    assert.match(icon, /currentColor/);
+    assert.doesNotMatch(icon, /#[0-9a-fA-F]{3,6}|rgb\(|fill="(?!none)/);
+    assert.deepStrictEqual(c.views.siliconize.map((v: { id: string }) => v.id), ["siliconizeStudio.hardware"]);
+    assert.ok(c.viewsWelcome.some((w: { view: string }) => w.view === "siliconizeStudio.hardware"));
+  });
+
+  it("has Prepare for FPGA in the title bar of Python files, and an inline action for each function", () => {
+    const title = c.menus["editor/title"].find((m: { command: string }) => m.command === "siliconizeStudio.prepareForFpga");
+    assert.strictEqual(title.when, "resourceLangId == python");
+    assert.ok(c.commands.find((m: { command: string; icon?: string }) => m.command === "siliconizeStudio.prepareForFpga").icon);
+    const inline = c.menus["view/item/context"].filter((m: { when: string }) => m.when.includes("siliconizeFunction")).map((m: { command: string }) => m.command);
+    assert.deepStrictEqual(inline, ["siliconizeStudio.compile", "siliconizeStudio.viewHardware", "siliconizeStudio.prepareForFpga"]);
   });
 });

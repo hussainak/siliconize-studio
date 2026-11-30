@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.1.1 (preview)
+
+Easier to find.
+
+* **Siliconize in the activity bar.** A new icon opens a *Hardware* tree: the Python files of the workspace
+  with their functions (Compile, View hardware and Prepare for FPGA on each), trained model files (Import
+  model), the selected board, the toolchain check and the environment. It refreshes as files change and
+  explains how to start when the workspace has nothing to list.
+* **Prepare for FPGA in the editor title bar** of every Python file, acting on the function at the cursor (a
+  pick list when there is none); View hardware is in the overflow menu. A **Siliconize** entry in the
+  status bar opens the sidebar. The CodeLens stays.
+* **Programs on pins** (cycle-level designs such as a blinking LED) can now be loaded: *Load onto FPGA* builds
+  the design on the board's pins and loads it, and the view says that the pins are the result. They are verified
+  as RTL and as the vendor netlist (they have no IR step).
+
 ## 0.1.0 (preview)
 
 First release.

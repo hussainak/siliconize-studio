@@ -37,6 +37,31 @@ describe("Siliconize Studio in VS Code", () => {
     assert.ok(!all.some((c) => /runOnFpga|writeFlash|loadOnto/i.test(c)), all.join());
   });
 
+  it("contributes the sidebar: the Siliconize container, the Hardware tree and the title bar command", async () => {
+    const pkg = vscode.extensions.getExtension("hussainak.siliconize-studio")!.packageJSON;
+    assert.strictEqual(pkg.version, "0.1.1");
+    assert.strictEqual(pkg.contributes.viewsContainers.activitybar[0].id, "siliconize");
+    assert.strictEqual(pkg.contributes.views.siliconize[0].id, "siliconizeStudio.hardware");
+    const titleCmds = pkg.contributes.menus["editor/title"].map((m: { command: string; when: string }) => [m.command, m.when]);
+    assert.deepStrictEqual(titleCmds[0], ["siliconizeStudio.prepareForFpga", "resourceLangId == python"]);
+    const all = await vscode.commands.getCommands(true);
+    assert.ok(all.includes("siliconizeStudio.prepareForFpga") && all.includes("siliconizeStudio.showSidebar"));
+  });
+
+  it("the Hardware tree lists the workspace's Python file with its public function, the board and the toolchain", async () => {
+    const api = vscode.extensions.getExtension("hussainak.siliconize-studio")!.exports as StudioApi;
+    let tree = await api.sidebarTree();
+    for (let i = 0; i < 40 && !tree.some((n) => n.id === "python"); i++) {
+      await sleep(250);
+      tree = await api.sidebarTree();
+    }
+    assert.deepStrictEqual(tree.map((n) => n.id), ["python", "board", "toolchain", "environment"]);
+    const file = tree[0].children!.find((f) => f.label === "sample.py")!;
+    assert.deepStrictEqual(file.children!.map((f) => [f.name, f.line]), [["mac", 0]]);
+    assert.strictEqual(tree[1].description, "icebreaker");
+    assert.ok(!sent().includes("compile"), "listing the workspace compiles nothing");
+  });
+
   it("shows four CodeLens entries above the public function only", async () => {
     const l = await lenses(doc);
     assert.deepStrictEqual(l.map((x) => x.command?.title), ["Compile", "Simulate", "View hardware", "Prepare for FPGA"]);

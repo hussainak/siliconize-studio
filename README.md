@@ -6,6 +6,11 @@ circuit, and loads it onto your board when you press the button.
 
 ![A Python function on the left; on the right the hardware it became, the verification results and the Load onto FPGA button](https://raw.githubusercontent.com/hussainak/siliconize-studio/main/images/overview.png)
 
+**Where to find it.** Click the **Siliconize** icon in the activity bar: the *Hardware* view lists your Python
+functions and model files, each with its actions. In any Python file the **Prepare for FPGA** button (a chip) sits
+in the editor's title bar; *View hardware* is in the menu next to it. The **Siliconize** entry in the status bar
+opens the sidebar.
+
 What you get:
 
 * **Models to hardware.** Right-click an `.onnx`, `.tflite`, `.keras`, `.h5` or `.pt2` file and get an integer

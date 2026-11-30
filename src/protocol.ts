@@ -434,7 +434,9 @@ export interface LinkStats {
   resyncs?: number;
   boardCrcErrors?: number;
 }
-export interface RunBoardResult extends Answer {
+export interface RunBoardVectorsResult extends Answer {
+  /** Absent (or "vectors"): the golden vectors ran through the board. */
+  check?: "vectors";
   board: string;
   port: string;
   matched: number;
@@ -447,6 +449,17 @@ export interface RunBoardResult extends Answer {
   /** The timing report of the build of the board design, when there is one. */
   timing?: Timing | null;
 }
+/** A design on pins (cycle-level): built and loaded, no vectors exchanged; its pins are the result. */
+export interface RunBoardPinsResult extends Answer {
+  check: "pins";
+  board: string;
+  port: string;
+  /** False on the simulated board (nothing was built or loaded). */
+  loaded: boolean;
+  message: string;
+  timing?: Timing | null;
+}
+export type RunBoardResult = RunBoardVectorsResult | RunBoardPinsResult;
 
 export type TryTarget = "python" | "sim" | "fpga";
 export interface TryCallParams extends DesignParams {

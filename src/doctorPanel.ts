@@ -3,6 +3,7 @@
 
 import * as vscode from "vscode";
 import { Ctx, message } from "./ctx";
+import { DoctorResult } from "./protocol";
 import { EnvManager, reportError } from "./envManager";
 import { renderDoctor } from "./doctorPanel.render";
 import { escapeHtml, makeNonce, page } from "./webviewHtml";
@@ -16,8 +17,10 @@ document.addEventListener('click', (e) => {
 });`;
 
 let panel: vscode.WebviewPanel | undefined;
+let onResult: ((r: DoctorResult) => void) | undefined;
 
-export async function showDoctor(ctx: Ctx, env: EnvManager): Promise<void> {
+export async function showDoctor(ctx: Ctx, env: EnvManager, report?: (r: DoctorResult) => void): Promise<void> {
+  onResult = report ?? onResult;
   if (!panel) {
     panel = vscode.window.createWebviewPanel("siliconizeDoctor", "Siliconize: toolchain", vscode.ViewColumn.Active, { enableScripts: true });
     panel.onDidDispose(() => (panel = undefined));
@@ -46,7 +49,9 @@ async function refresh(ctx: Ctx): Promise<void> {
   const nonce = makeNonce();
   let body: string;
   try {
-    body = renderDoctor(await ctx.client.request("doctor", undefined));
+    const r = await ctx.client.request("doctor", undefined);
+    onResult?.(r);
+    body = renderDoctor(r);
   } catch (e) {
     body = `<p class="bad">${escapeHtml(message(e))}</p><p><button id="refresh">Try again</button></p>`;
   }
