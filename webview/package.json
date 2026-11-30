@@ -1,0 +1,20 @@
+{
+  "name": "siliconize-studio-webview",
+  "version": "0.1.0",
+  "private": true,
+  "license": "Apache-2.0",
+  "description": "Hardware view webview for Siliconize Studio: schematic, dataflow/FSM and device grid, with its own layered layout engine.",
+  "scripts": {
+    "build": "node build.mjs",
+    "typecheck": "tsc --noEmit -p .",
+    "test": "node build.mjs --tests && node --test --test-concurrency=3 \"out/tests/*.test.mjs\"",
+    "fixtures": "python3 scripts/make_fixtures.py",
+    "demo": "node build.mjs && node demo/serve.mjs",
+    "screenshots": "node build.mjs && python3 scripts/screenshots.py"
+  },
+  "devDependencies": {
+    "@types/node": "22.19.1",
+    "esbuild": "0.25.12",
+    "typescript": "5.9.3"
+  }
+}

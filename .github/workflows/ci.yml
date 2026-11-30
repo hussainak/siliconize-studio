@@ -1,0 +1,121 @@
+# SPDX-License-Identifier: Apache-2.0
+# Continuous integration: typecheck, unit and webview tests, build, package, and the VS Code
+# integration test against the fake service. The real-service test is a separate job.
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    if: github.repository == 'hussainak/siliconize-studio'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            webview/package-lock.json
+      - name: Install
+        run: |
+          npm ci
+          npm ci --prefix webview
+      - name: Typecheck
+        run: |
+          npm run typecheck
+          npm run typecheck --prefix webview
+      - name: Unit tests
+        run: npm test
+      - name: Webview tests
+        run: npm test --prefix webview
+      - name: Build
+        run: npm run build
+      - name: Package
+        run: npm run package
+      - uses: actions/upload-artifact@v4
+        with:
+          name: siliconize-studio-vsix
+          path: siliconize-studio.vsix
+          if-no-files-found: error
+
+  integration:
+    # The extension inside a real VS Code (downloaded by the test runner), with the fake service.
+    if: github.repository == 'hussainak/siliconize-studio'
+    runs-on: ubuntu-latest
+    env:
+      SILICONIZE_TEST_REAL: "0"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            webview/package-lock.json
+      - name: Install
+        run: |
+          npm ci
+          npm ci --prefix webview
+      - name: Integration test (fake service)
+        run: xvfb-run -a npm run test:integration
+
+  real-service:
+    # The client against the real `python -m siliconize serve`. The test reads the examples of the
+    # siliconize source tree (examples/gcd.py, tests/modulo_programs.py, examples/ml/iris.onnx) from
+    # the parent of this checkout, so it runs only where siliconize is on PyPI and that tree is present.
+    if: github.repository == 'hussainak/siliconize-studio'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            webview/package-lock.json
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install siliconize from PyPI
+        id: siliconize
+        run: |
+          if pip install "siliconize[sim]"; then
+            echo "available=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "available=false" >> "$GITHUB_OUTPUT"
+            echo "::notice title=real-service skipped::siliconize is not on PyPI yet; the real-service test was skipped."
+          fi
+      - name: Check the examples the test reads
+        id: examples
+        if: steps.siliconize.outputs.available == 'true'
+        run: |
+          if [ -f "$GITHUB_WORKSPACE/../examples/gcd.py" ]; then
+            echo "present=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "present=false" >> "$GITHUB_OUTPUT"
+            echo "::notice title=real-service skipped::the test needs the siliconize examples next to this checkout (../examples); they are not part of the PyPI package."
+          fi
+      - name: Install
+        if: steps.examples.outputs.present == 'true'
+        run: |
+          npm ci
+          npm ci --prefix webview
+      - name: Real-service test
+        if: steps.examples.outputs.present == 'true'
+        env:
+          SILICONIZE_PYTHON: python
+        run: npm run test:service

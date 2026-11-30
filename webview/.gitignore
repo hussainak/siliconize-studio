@@ -1,0 +1,5 @@
+node_modules/
+out/
+build/
+__pycache__/
+demo/fixtures/netlist_fft32_loop_ice40.json

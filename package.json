@@ -1,0 +1,259 @@
+{
+  "name": "siliconize-studio",
+  "displayName": "Siliconize Studio",
+  "description": "Put trained ML models and Python functions on an FPGA: convert, check the hardware against the Python, see it as a schematic, and load it onto a board.",
+  "version": "0.1.0",
+  "publisher": "hussainak",
+  "icon": "images/icon.png",
+  "galleryBanner": {
+    "color": "#0D2642",
+    "theme": "dark"
+  },
+  "preview": true,
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/hussainak/siliconize-studio"
+  },
+  "homepage": "https://github.com/hussainak/siliconize-studio#readme",
+  "bugs": {
+    "url": "https://github.com/hussainak/siliconize-studio/issues"
+  },
+  "license": "Apache-2.0",
+  "private": true,
+  "engines": {
+    "vscode": "^1.90.0"
+  },
+  "categories": [
+    "Programming Languages",
+    "Machine Learning",
+    "Visualization",
+    "Other"
+  ],
+  "keywords": [
+    "fpga",
+    "verilog",
+    "hls",
+    "high-level synthesis",
+    "python",
+    "hardware",
+    "rtl",
+    "machine learning",
+    "onnx",
+    "pytorch",
+    "tensorflow lite",
+    "keras",
+    "quantization",
+    "schematic",
+    "simulation",
+    "yosys",
+    "nextpnr",
+    "siliconize"
+  ],
+  "main": "./dist/extension.js",
+  "activationEvents": [
+    "onLanguage:python"
+  ],
+  "contributes": {
+    "commands": [
+      {
+        "command": "siliconizeStudio.compile",
+        "title": "Compile",
+        "category": "Siliconize"
+      },
+      {
+        "command": "siliconizeStudio.simulate",
+        "title": "Simulate",
+        "category": "Siliconize"
+      },
+      {
+        "command": "siliconizeStudio.verify",
+        "title": "Verify (equivalence chain)",
+        "category": "Siliconize"
+      },
+      {
+        "command": "siliconizeStudio.viewHardware",
+        "title": "View hardware",
+        "category": "Siliconize"
+      },
+      {
+        "command": "siliconizeStudio.switchHardwareView",
+        "title": "Switch hardware view (schematic, dataflow, device)",
+        "category": "Siliconize"
+      },
+      {
+        "command": "siliconizeStudio.openVerilog",
+        "title": "Open generated Verilog beside the source",
+        "category": "Siliconize"
+      },
+      {
+        "command": "siliconizeStudio.prepareForFpga",
+        "title": "Prepare for FPGA (build, verify, open the hardware view)",
+        "category": "Siliconize"
+      },
+      {
+        "command": "siliconizeStudio.insertSnippet",
+        "title": "Insert call snippet",
+        "category": "Siliconize"
+      },
+      {
+        "command": "siliconizeStudio.tryIt",
+        "title": "Open the Try it panel",
+        "category": "Siliconize"
+      },
+      {
+        "command": "siliconizeStudio.selectBoard",
+        "title": "Select board",
+        "category": "Siliconize"
+      },
+      {
+        "command": "siliconizeStudio.forgetBoardConfirmations",
+        "title": "Forget confirmed boards and ports",
+        "category": "Siliconize"
+      },
+      {
+        "command": "siliconizeStudio.doctor",
+        "title": "Toolchain check (doctor)",
+        "category": "Siliconize"
+      },
+      {
+        "command": "siliconizeStudio.setupEnvironment",
+        "title": "Set up or repair the private Python environment",
+        "category": "Siliconize"
+      },
+      {
+        "command": "siliconizeStudio.upgradePackage",
+        "title": "Install or upgrade siliconize in the private environment",
+        "category": "Siliconize"
+      },
+      {
+        "command": "siliconizeStudio.restartService",
+        "title": "Restart the siliconize service",
+        "category": "Siliconize"
+      },
+      {
+        "command": "siliconizeStudio.importModel",
+        "title": "Import model",
+        "category": "Siliconize"
+      },
+      {
+        "command": "siliconizeStudio.showLog",
+        "title": "Show log",
+        "category": "Siliconize"
+      },
+      {
+        "command": "siliconizeStudio.clearDiagnostics",
+        "title": "Clear diagnostics",
+        "category": "Siliconize"
+      }
+    ],
+    "menus": {
+      "explorer/context": [
+        {
+          "command": "siliconizeStudio.importModel",
+          "when": "resourceExtname =~ /^\\.(onnx|tflite|keras|h5|pt2)$/",
+          "group": "siliconize"
+        }
+      ]
+    },
+    "configuration": {
+      "title": "Siliconize Studio",
+      "properties": {
+        "siliconizeStudio.packageSource": {
+          "type": "string",
+          "default": "siliconize",
+          "markdownDescription": "What pip installs into the private environment: a package name (PyPI), a requirement such as `siliconize>=0.1`, or the path of a local checkout or wheel file (for development)."
+        },
+        "siliconizeStudio.extras": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "enum": [
+              "sim",
+              "synth",
+              "place",
+              "boards",
+              "all"
+            ]
+          },
+          "default": [
+            "sim",
+            "synth"
+          ],
+          "description": "Extras of siliconize installed into the private environment."
+        },
+        "siliconizeStudio.pythonPath": {
+          "type": "string",
+          "default": "",
+          "markdownDescription": "Python 3.10 or newer used to create the private environment. Empty: search `python3.x`, `python3` and `python` on the PATH."
+        },
+        "siliconizeStudio.serviceCommand": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": [],
+          "markdownDescription": "Advanced: a command that starts the service (it must speak the protocol on stdio), for example `[\"python\", \"-m\", \"siliconize\", \"serve\"]`. Empty: use the private environment."
+        },
+        "siliconizeStudio.board": {
+          "type": "string",
+          "default": "",
+          "description": "Name of the selected board (set from the status bar)."
+        },
+        "siliconizeStudio.clockMHz": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "default": null,
+          "description": "Target clock in MHz. Null: the board's clock, or the compiler default."
+        },
+        "siliconizeStudio.strict": {
+          "type": "boolean",
+          "default": false,
+          "description": "Raise compiler warnings to errors."
+        },
+        "siliconizeStudio.defaultHardwareView": {
+          "type": "string",
+          "enum": [
+            "schematic",
+            "dataflow",
+            "device"
+          ],
+          "default": "dataflow",
+          "description": "The view shown first by View hardware."
+        },
+        "siliconizeStudio.codeLens.enabled": {
+          "type": "boolean",
+          "default": true,
+          "description": "Show Compile, Simulate, View hardware and Prepare for FPGA above top-level functions."
+        },
+        "siliconizeStudio.logProtocol": {
+          "type": "boolean",
+          "default": false,
+          "description": "Log every message exchanged with the service in the output channel."
+        }
+      }
+    }
+  },
+  "scripts": {
+    "build": "node esbuild.mjs && node webview/build.mjs",
+    "watch": "node esbuild.mjs --watch",
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "compile-tests": "tsc -p tsconfig.test.json",
+    "test:unit": "npm run compile-tests && mocha --require ./test/setup.js \"out/test/unit/**/*.test.js\"",
+    "test:integration": "npm run build && npm run compile-tests && node out/test/integration/runTest.js",
+    "test": "npm run typecheck && npm run test:unit",
+    "test:service": "npm run compile-tests && mocha --require ./test/setup.js \"out/test/service/**/*.test.js\"",
+    "package": "npm run typecheck && node esbuild.mjs --production && node webview/build.mjs && vsce package --no-dependencies -o siliconize-studio.vsix"
+  },
+  "devDependencies": {
+    "@types/mocha": "^10.0.7",
+    "@types/node": "^20.14.0",
+    "@types/vscode": "1.90.0",
+    "@vscode/test-electron": "^2.4.1",
+    "@vscode/vsce": "^3.0.0",
+    "esbuild": "^0.23.0",
+    "mocha": "^10.7.0",
+    "typescript": "^5.5.0"
+  }
+}

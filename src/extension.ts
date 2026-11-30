@@ -1,0 +1,137 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Hussain Khan and contributors
+
+import * as vscode from "vscode";
+import { BoardBar, selectBoard, loadBoards } from "./boardBar";
+import { SiliconizeCodeLensProvider } from "./codelens";
+import { compileCommand, resolveTarget, simulateCommand, verifyCommand } from "./compile";
+import { ConfirmationState } from "./confirm";
+import { Ctx, cfg, workspaceRoot } from "./ctx";
+import { showDoctor } from "./doctorPanel";
+import { EnvManager, reportError } from "./envManager";
+import { HardwareViews, PanelSnapshot, prepareCommand } from "./hardwareView";
+import { importModelCommand } from "./importModel";
+import { SiliconizeHoverProvider } from "./hover";
+import { insertSnippetCommand } from "./snippet";
+import { ServiceClient } from "./serviceClient";
+import { ResultStore } from "./store";
+import { tryItCommand } from "./tryIt";
+import { VerilogView } from "./verilogView";
+
+type Arg = { uri?: string; name?: string } | undefined;
+
+/** What activate() returns: read-only state for tests and other extensions. Nothing here reaches a board. */
+export interface StudioApi {
+  store: ResultStore;
+  hardwareView(file: string, top: string): PanelSnapshot | undefined;
+}
+
+export function activate(context: vscode.ExtensionContext): StudioApi {
+  const log = vscode.window.createOutputChannel("Siliconize");
+  const env = new EnvManager(context, log);
+  const client = new ServiceClient(
+    () => env.launchSpec(),
+    { info: (l) => log.appendLine(l) },
+    workspaceRoot(),
+    () => cfg().get<boolean>("logProtocol", false),
+  );
+  const store = new ResultStore();
+  const ctx: Ctx = {
+    extension: context,
+    log,
+    client,
+    store,
+    diagnostics: vscode.languages.createDiagnosticCollection("siliconize"),
+    confirmations: new ConfirmationState(context.globalState),
+    boards: { list: [], load: () => loadBoards(ctx) },
+  };
+  const bar = new BoardBar(ctx);
+  const views = new HardwareViews(ctx, bar);
+  const verilog = new VerilogView(ctx);
+
+  client.onCrash((detail) => {
+    void vscode.window
+      .showWarningMessage(`The siliconize service stopped (${detail}). It restarts on the next request.`, "Show log")
+      .then((p) => (p ? log.show(true) : undefined));
+  });
+
+  const reg = (id: string, fn: (...a: never[]) => unknown) => context.subscriptions.push(vscode.commands.registerCommand(id, fn as never));
+  const guarded = <T extends unknown[]>(fn: (...a: T) => Promise<void>) => async (...a: T) => {
+    try {
+      await fn(...a);
+    } catch (e) {
+      reportError(e);
+    }
+  };
+
+  reg("siliconizeStudio.compile", guarded((a: Arg) => compileCommand(ctx, a)));
+  reg("siliconizeStudio.simulate", guarded((a: Arg) => simulateCommand(ctx, a)));
+  reg("siliconizeStudio.verify", guarded((a: Arg) => verifyCommand(ctx, a)));
+  reg("siliconizeStudio.viewHardware", guarded(async (a: Arg) => {
+    const t = await resolveTarget(a);
+    if (t) {
+      await views.show(t);
+    }
+  }));
+  reg("siliconizeStudio.switchHardwareView", guarded(async (a: Arg) => {
+    const t = await resolveTarget(a);
+    if (t) {
+      await views.switchView(t);
+    }
+  }));
+  // "Prepare for FPGA" builds, verifies and opens the hardware view. It never loads a board:
+  // the only load path is the "Load onto FPGA" button inside the hardware view.
+  reg("siliconizeStudio.prepareForFpga", guarded((a: Arg) => prepareCommand(views, a)));
+  reg("siliconizeStudio.openVerilog", guarded((a: Arg) => verilog.open(a)));
+  reg("siliconizeStudio.insertSnippet", guarded((a: Arg) => insertSnippetCommand(ctx, a)));
+  reg("siliconizeStudio.tryIt", guarded((a: Arg) => tryItCommand(ctx, (f, t) => views.loadedPort(f, t), a)));
+  reg("siliconizeStudio.selectBoard", guarded(async () => void (await selectBoard(ctx, bar))));
+  reg("siliconizeStudio.forgetBoardConfirmations", guarded(async () => {
+    await ctx.confirmations.clear();
+    void vscode.window.showInformationMessage("Board confirmations forgotten.");
+  }));
+  reg("siliconizeStudio.doctor", guarded(() => showDoctor(ctx, env)));
+  reg("siliconizeStudio.setupEnvironment", guarded(async () => {
+    await env.setup(false);
+    await client.restart();
+  }));
+  reg("siliconizeStudio.upgradePackage", guarded(async () => {
+    await env.install([]);
+    await client.restart();
+  }));
+  reg("siliconizeStudio.restartService", guarded(async () => {
+    await client.restart();
+    await client.start();
+    void vscode.window.showInformationMessage("The siliconize service restarted.");
+  }));
+  reg("siliconizeStudio.importModel", guarded((u?: vscode.Uri) => importModelCommand(ctx, u)));
+  reg("siliconizeStudio.showLog", () => log.show(true));
+  reg("siliconizeStudio.clearDiagnostics", () => ctx.diagnostics.clear());
+
+  context.subscriptions.push(
+    log,
+    ctx.diagnostics,
+    bar,
+    verilog,
+    { dispose: () => client.stop() },
+    vscode.languages.registerCodeLensProvider({ language: "python", scheme: "file" }, new SiliconizeCodeLensProvider(ctx)),
+    vscode.languages.registerHoverProvider({ language: "python", scheme: "file" }, new SiliconizeHoverProvider(ctx)),
+    // Compile is on demand only: an edit just marks results stale.
+    vscode.workspace.onDidChangeTextDocument((e) => {
+      if (e.contentChanges.length && e.document.languageId === "python") {
+        store.markStale(e.document.uri.fsPath);
+      }
+    }),
+    vscode.workspace.onDidChangeConfiguration((e) => {
+      if (e.affectsConfiguration("siliconizeStudio.board")) {
+        bar.refresh();
+      }
+    }),
+  );
+  log.appendLine(`Siliconize Studio ${context.extension.packageJSON.version} ready`);
+  return { store, hardwareView: (file, top) => views.snapshot(file, top) };
+}
+
+export function deactivate(): void {
+  /* subscriptions dispose the service */
+}

@@ -1,0 +1,55 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Copyright 2026 Hussain Khan and contributors -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Siliconize Studio: hardware view demo</title>
+<style>
+  body { margin: 0; font: 13px system-ui, sans-serif; display: grid; grid-template-rows: auto 1fr auto; height: 100vh; }
+  header { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; padding: 6px 10px; border-bottom: 1px solid #ccc; background: #f3f3f3; }
+  header label { display: inline-flex; gap: 4px; align-items: center; }
+  iframe { border: 0; width: 100%; height: 100%; }
+  #log { font: 12px ui-monospace, monospace; max-height: 90px; overflow: auto; padding: 4px 10px; border-top: 1px solid #ccc; background: #fafafa; margin: 0; }
+  .note { color: #666; }
+</style>
+</head>
+<body>
+<header>
+  <strong>Hardware view demo</strong>
+  <label>Schematic <select id="schematic"></select></label>
+  <label>Dataflow <select id="dataflow"></select></label>
+  <label>Device <select id="device"></select></label>
+  <label>Panel <select id="context"><option value="default">gcd on iCEBreaker (verified)</option><option value="ml">ML model on Mojo V3 (netlist check not run)</option></select></label>
+  <label>Load state <select id="load"><option value="">idle</option><option>building</option><option>ready</option><option>loading</option><option>done</option><option>error</option></select></label>
+  <label>Theme <select id="theme"><option>light</option><option>dark</option><option value="hc">high contrast</option></select></label>
+  <span class="note">Fixtures: real Yosys netlists and nextpnr placements of siliconize designs; dataflow fixtures hand-written.</span>
+</header>
+<iframe id="view" title="Hardware view"></iframe>
+<pre id="log" aria-label="Messages from the webview"></pre>
+<script>
+  const ids = ["schematic", "dataflow", "device", "context", "load", "theme"];
+  const el = Object.fromEntries(ids.map((i) => [i, document.getElementById(i)]));
+  const log = (s) => { const l = document.getElementById("log"); l.textContent += s + "\n"; l.scrollTop = 1e9; };
+  fetch("fixtures/index.json").then((r) => r.json()).then((idx) => {
+    for (const v of ["schematic", "dataflow", "device"]) {
+      for (const f of idx[v]) el[v].add(new Option(f.title + (f.cells ? ` (${f.cells} cells)` : ""), f.file));
+    }
+    el.schematic.value = "netlist_gcd_ice40.json";
+    el.device.value = "placement_gcd_up5k.json";
+    el.dataflow.value = "dataflow_gcd.json";
+    open();
+  });
+  function open() {
+    const q = new URLSearchParams();
+    for (const i of ids) if (el[i].value) q.set(i, el[i].value);
+    if (el.load.value === "done") q.set("detail", "demo: 65536/65536 results matched Python, 1950 calls/s, 0 link retries");
+    if (el.load.value === "error") q.set("detail", "demo: no board answered on the port");
+    document.getElementById("view").src = "view.html?" + q;
+  }
+  for (const i of ids) el[i].addEventListener("change", open);
+  window.addEventListener("message", (e) => log("webview -> extension: " + JSON.stringify(e.data)));
+</script>
+</body>
+</html>

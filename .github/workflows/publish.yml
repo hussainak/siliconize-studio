@@ -1,0 +1,119 @@
+# SPDX-License-Identifier: Apache-2.0
+# Publishes the extension to the Visual Studio Marketplace when a GitHub release is published.
+# Uses Marketplace Trusted Publishing (GitHub OIDC): no stored token. The Marketplace policy for
+# publisher `hussainak` names this repository, this workflow file (publish.yml) and the
+# environment `marketplace`.
+#
+# Jobs: verify (tag check, tests, package) -> marketplace (OIDC publish of the verified .vsix);
+# release-asset and open-vsx run after verify and cannot block the Marketplace publish.
+name: publish
+
+on:
+  release:
+    types: [published]
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    if: github.repository == 'hussainak/siliconize-studio'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            webview/package-lock.json
+      - name: The release tag must be v<package.json version>
+        env:
+          TAG: ${{ github.event.release.tag_name }}
+        run: |
+          version="$(node -p "require('./package.json').version")"
+          if [ "$TAG" != "v$version" ]; then
+            echo "::error::release tag '$TAG' does not match package.json version 'v$version'"
+            exit 1
+          fi
+      - name: Install
+        run: |
+          npm ci
+          npm ci --prefix webview
+      - name: Test
+        run: |
+          npm test
+          npm test --prefix webview
+      - name: Build and package
+        run: |
+          npm run build
+          npm run package
+      - uses: actions/upload-artifact@v4
+        with:
+          name: siliconize-studio-vsix
+          path: siliconize-studio.vsix
+          if-no-files-found: error
+
+  marketplace:
+    if: github.repository == 'hussainak/siliconize-studio'
+    needs: verify
+    runs-on: ubuntu-latest
+    environment: marketplace
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            webview/package-lock.json
+      - uses: actions/download-artifact@v4
+        with:
+          name: siliconize-studio-vsix
+      - name: Publish (Trusted Publishing)
+        run: npx --yes @vscode/vsce publish --oidc --packagePath siliconize-studio.vsix
+
+  release-asset:
+    if: github.repository == 'hussainak/siliconize-studio'
+    needs: verify
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: siliconize-studio-vsix
+      - name: Attach the .vsix to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.event.release.tag_name }}
+        run: gh release upload "$TAG" siliconize-studio.vsix --clobber
+
+  open-vsx:
+    # Optional: runs only when the repository has an OVSX_PAT secret; otherwise it succeeds without
+    # publishing. It does not gate the Marketplace job.
+    if: github.repository == 'hussainak/siliconize-studio'
+    needs: verify
+    runs-on: ubuntu-latest
+    env:
+      OVSX_PAT: ${{ secrets.OVSX_PAT }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: siliconize-studio-vsix
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Publish to Open VSX
+        run: |
+          if [ -z "$OVSX_PAT" ]; then
+            echo "::notice title=open-vsx skipped::no OVSX_PAT secret; not publishing to Open VSX."
+            exit 0
+          fi
+          npx --yes ovsx publish siliconize-studio.vsix

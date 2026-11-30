@@ -1,0 +1,96 @@
+/* SPDX-License-Identifier: Apache-2.0 */
+/* Copyright 2026 Hussain Khan and contributors */
+
+/* VS Code theme variables for the demo page (values of the Light Modern and Dark Modern themes).
+   Inside VS Code the editor sets these itself. */
+body.vscode-light {
+  --vscode-editor-background: #ffffff;
+  --vscode-editor-foreground: #3b3b3b;
+  --vscode-descriptionForeground: #616161;
+  --vscode-panel-border: #e5e5e5;
+  --vscode-focusBorder: #005fb8;
+  --vscode-sideBar-background: #f8f8f8;
+  --vscode-editorGroupHeader-tabsBackground: #f8f8f8;
+  --vscode-input-background: #ffffff;
+  --vscode-input-foreground: #3b3b3b;
+  --vscode-input-border: #cecece;
+  --vscode-button-background: #005fb8;
+  --vscode-button-foreground: #ffffff;
+  --vscode-button-hoverBackground: #0258a8;
+  --vscode-button-secondaryBackground: #e5e5e5;
+  --vscode-button-secondaryForeground: #3b3b3b;
+  --vscode-charts-red: #c72e0f;
+  --vscode-charts-blue: #1a6fd6;
+  --vscode-charts-green: #388a34;
+  --vscode-charts-yellow: #a77600;
+  --vscode-charts-orange: #c26a0a;
+  --vscode-charts-purple: #652d90;
+  --vscode-testing-iconPassed: #388a34;
+  --vscode-testing-iconFailed: #c72e0f;
+  --vscode-editorHoverWidget-background: #f8f8f8;
+  --vscode-editorHoverWidget-border: #c8c8c8;
+  --vscode-font-family: system-ui, -apple-system, "Segoe UI", "Ubuntu", sans-serif;
+  --vscode-editor-font-family: "DejaVu Sans Mono", Consolas, monospace;
+  --vscode-font-size: 13px;
+}
+body.vscode-dark {
+  --vscode-editor-background: #1f1f1f;
+  --vscode-editor-foreground: #cccccc;
+  --vscode-descriptionForeground: #9d9d9d;
+  --vscode-panel-border: #2b2b2b;
+  --vscode-focusBorder: #0078d4;
+  --vscode-sideBar-background: #181818;
+  --vscode-editorGroupHeader-tabsBackground: #181818;
+  --vscode-input-background: #313131;
+  --vscode-input-foreground: #cccccc;
+  --vscode-input-border: #3c3c3c;
+  --vscode-button-background: #0078d4;
+  --vscode-button-foreground: #ffffff;
+  --vscode-button-hoverBackground: #026ec1;
+  --vscode-button-secondaryBackground: #313131;
+  --vscode-button-secondaryForeground: #cccccc;
+  --vscode-charts-red: #f14c4c;
+  --vscode-charts-blue: #3794ff;
+  --vscode-charts-green: #89d185;
+  --vscode-charts-yellow: #cca700;
+  --vscode-charts-orange: #d18616;
+  --vscode-charts-purple: #b180d7;
+  --vscode-testing-iconPassed: #73c991;
+  --vscode-testing-iconFailed: #f14c4c;
+  --vscode-editorHoverWidget-background: #202020;
+  --vscode-editorHoverWidget-border: #454545;
+  --vscode-font-family: system-ui, -apple-system, "Segoe UI", "Ubuntu", sans-serif;
+  --vscode-editor-font-family: "DejaVu Sans Mono", Consolas, monospace;
+  --vscode-font-size: 13px;
+}
+body.vscode-high-contrast {
+  --vscode-editor-background: #000000;
+  --vscode-editor-foreground: #ffffff;
+  --vscode-descriptionForeground: #ffffff;
+  --vscode-contrastBorder: #6fc3df;
+  --vscode-panel-border: #6fc3df;
+  --vscode-focusBorder: #f38518;
+  --vscode-sideBar-background: #000000;
+  --vscode-editorGroupHeader-tabsBackground: #000000;
+  --vscode-input-background: #000000;
+  --vscode-input-foreground: #ffffff;
+  --vscode-input-border: #6fc3df;
+  --vscode-button-background: #0f4a85;
+  --vscode-button-foreground: #ffffff;
+  --vscode-button-hoverBackground: #1660a8;
+  --vscode-button-secondaryBackground: #000000;
+  --vscode-button-secondaryForeground: #ffffff;
+  --vscode-charts-red: #ff6b6b;
+  --vscode-charts-blue: #69b8ff;
+  --vscode-charts-green: #89d185;
+  --vscode-charts-yellow: #ffd700;
+  --vscode-charts-orange: #ffa947;
+  --vscode-charts-purple: #d7a2ff;
+  --vscode-testing-iconPassed: #73c991;
+  --vscode-testing-iconFailed: #ff6b6b;
+  --vscode-editorHoverWidget-background: #000000;
+  --vscode-editorHoverWidget-border: #6fc3df;
+  --vscode-font-family: system-ui, -apple-system, "Segoe UI", "Ubuntu", sans-serif;
+  --vscode-editor-font-family: "DejaVu Sans Mono", Consolas, monospace;
+  --vscode-font-size: 13px;
+}

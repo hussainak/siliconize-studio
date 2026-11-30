@@ -1,0 +1,52 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Copyright 2026 Hussain Khan and contributors -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hardware view (demo)</title>
+<link rel="stylesheet" href="theme.css">
+</head>
+<body class="vscode-light">
+<script>
+// Stand-in for the extension host: answers "ready" with the fixtures named in the query string,
+// and plays a scripted "Load onto FPGA" sequence (demo only; nothing touches hardware).
+(function () {
+  const q = new URLSearchParams(location.search);
+  const th = q.get("theme");
+  document.body.className = th === "dark" ? "vscode-dark" : th === "hc" ? "vscode-high-contrast" : "vscode-light";
+  const post = (m) => window.postMessage(m, "*");
+  const get = (f) => fetch("fixtures/" + f).then((r) => { if (!r.ok) throw new Error(f + ": " + r.status); return r.json(); });
+  window.addEventListener("hv-post", async (e) => {
+    const m = e.detail;
+    if (m.type === "ready") {
+      const ctxs = await get("contexts.json");
+      const ctx = ctxs[q.get("context") || "default"];
+      const views = ["schematic", "dataflow", "device"].filter((v) => q.get(v));
+      const data = await Promise.all(views.map((v) => get(q.get(v))));
+      // the panel names the design that is shown
+      const top = data.map((d) => d.top).find((t) => t);
+      // a board only when a placement for its device is shown; the design facts come from the data
+      const device = data.map((d) => d.device && d.device.name).find((n) => n);
+      const board = device ? (ctxs.boards || {})[device] : undefined;
+      if (ctx) post({ type: "context", data: { ...ctx, top: top || ctx.top, board } });
+      views.forEach((v, i) => post({ type: "show", view: v, data: data[i] }));
+      const ls = q.get("load");
+      if (ls) post({ type: "loadState", state: ls, detail: q.get("detail") || undefined });
+      // optional scripted interactions for the screenshots: open a block, then focus inside it
+      const hv = window.__hv;
+      if ((q.get("open") || q.get("focus")) && hv) await hv.demoOpen(q.get("open"), q.get("focus"));
+      if (q.get("tab")) setTimeout(() => document.querySelectorAll(".hv-tab")[["schematic", "dataflow", "device"].indexOf(q.get("tab"))]?.click(), 0);
+      document.body.dataset.demoLoaded = "1";
+    } else if (m.type === "load") {
+      const steps = [["building", "yosys + nextpnr"], ["ready", "bitstream ready"], ["loading", "openFPGALoader"],
+                     ["done", "demo: a real run reports here, e.g. results matched against Python, calls per second, link retries"]];
+      steps.forEach(([state, detail], i) => setTimeout(() => post({ type: "loadState", state, detail }), 700 * (i + 1)));
+    }
+  });
+})();
+</script>
+<script src="../../media/webview.js"></script>
+</body>
+</html>
