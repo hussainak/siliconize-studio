@@ -312,8 +312,8 @@ describe("what the extension contributes", () => {
   const pkg = JSON.parse(fs.readFileSync(path.resolve(__dirname, "../../../package.json"), "utf8"));
   const c = pkg.contributes;
 
-  it("is version 0.1.1 with an activity bar container, its icon and the Hardware tree view", () => {
-    assert.strictEqual(pkg.version, "0.1.1");
+  it("is version 0.1.2 with an activity bar container, its icon and the Hardware tree view", () => {
+    assert.strictEqual(pkg.version, "0.1.2");
     const container = c.viewsContainers.activitybar[0];
     assert.strictEqual(container.id, "siliconize");
     const icon = fs.readFileSync(path.resolve(__dirname, "../../..", container.icon), "utf8");

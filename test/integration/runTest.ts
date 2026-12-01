@@ -10,7 +10,7 @@ const STUDIO = path.resolve(__dirname, "../../..");
 const REPO = path.resolve(STUDIO, "..");
 
 /** One VS Code session on a fresh workspace with `file` in it and the given service command. */
-async function session(suite: string, file: string, text: string, service: (ws: string) => string[], env: Record<string, string>): Promise<void> {
+async function session(suite: string, file: string, text: string, service: (ws: string) => string[], env: Record<string, string>, board = "icebreaker"): Promise<void> {
   const cache = path.join(STUDIO, ".vscode-test");
   fs.mkdirSync(cache, { recursive: true });
   const ws = fs.mkdtempSync(path.join(cache, "ws-"));
@@ -18,7 +18,7 @@ async function session(suite: string, file: string, text: string, service: (ws: 
   fs.writeFileSync(path.join(ws, file), text);
   fs.writeFileSync(
     path.join(ws, ".vscode", "settings.json"),
-    JSON.stringify({ "siliconizeStudio.serviceCommand": service(ws), "siliconizeStudio.board": "icebreaker" }),
+    JSON.stringify({ "siliconizeStudio.serviceCommand": service(ws), ...(board ? { "siliconizeStudio.board": board } : {}) }),
   );
   try {
     await runTests({
@@ -34,7 +34,7 @@ async function session(suite: string, file: string, text: string, service: (ws: 
 }
 
 /**
- * Two sessions: the fake service (which records the methods it was sent: what the extension asks
+ * Three sessions: the fake service with no board selected (the sidebar's board entry and the picker), the fake service (which records the methods it was sent: what the extension asks
  * for, and that it never asks for a board), then the real `python -m siliconize serve` of this
  * checkout (skipped with SILICONIZE_TEST_REAL=0; Python: $SILICONIZE_PYTHON, else the checkout's
  * .venv, else python3).
@@ -46,6 +46,14 @@ async function main(): Promise<void> {
     "def mac(a: int, b: int) -> int:\n    return a * b\n\n\ndef _hidden(x):\n    return x\n",
     (ws) => [process.execPath, path.join(STUDIO, "test/fixtures/fakeService.js"), "--log", path.join(ws, "service.log")],
     {},
+  );
+  await session(
+    "noboard",
+    "sample.py",
+    "def mac(a: int, b: int) -> int:\n    return a * b\n",
+    (ws) => [process.execPath, path.join(STUDIO, "test/fixtures/fakeService.js"), "--log", path.join(ws, "service.log")],
+    {},
+    "",
   );
   if (process.env.SILICONIZE_TEST_REAL === "0") {
     return;

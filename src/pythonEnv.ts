@@ -139,7 +139,10 @@ export const defaultExec: ExecFn = (command, args) => runProcess({ command, args
 
 export type EnvState = "missing" | "broken" | "noPackage" | "ready";
 
-/** missing: no venv; broken: python does not run; noPackage: siliconize not importable; ready. */
+/**
+ * missing: no venv; broken: python does not run, or siliconize is not importable and pip is missing (a venv whose
+ * creation was interrupted: it is made again); noPackage: siliconize not importable, pip present; ready.
+ */
 export async function checkEnv(venvPy: string, exists: (p: string) => boolean, exec: ExecFn = defaultExec): Promise<EnvState> {
   if (!exists(venvPy)) {
     return "missing";
@@ -150,7 +153,11 @@ export async function checkEnv(venvPy: string, exists: (p: string) => boolean, e
       return "broken";
     }
     const r = await exec(venvPy, ["-c", "import siliconize"]);
-    return r.code === 0 ? "ready" : "noPackage";
+    if (r.code === 0) {
+      return "ready";
+    }
+    const pip = await exec(venvPy, ["-m", "pip", "--version"]);
+    return pip.code === 0 ? "noPackage" : "broken";
   } catch {
     return "broken";
   }

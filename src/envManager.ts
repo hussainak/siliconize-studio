@@ -102,6 +102,10 @@ export class EnvManager {
             fs.rmSync(this.venvDir, { recursive: true, force: true });
           }
           const r = await runProcess(s.cmd, { onData: (d) => this.log.append(d), cancel: token });
+          const creating = s.label.startsWith("Create");
+          if (creating && (token.isCancellationRequested || r.code !== 0)) {
+            fs.rmSync(this.venvDir, { recursive: true, force: true });   // (never leave a venv without pip)
+          }
           if (token.isCancellationRequested) {
             throw new EnvDeclined();
           }

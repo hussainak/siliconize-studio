@@ -4,9 +4,11 @@ import * as path from "path";
 import Mocha from "mocha";
 
 export function run(): Promise<void> {
-  const real = process.env.SILICONIZE_TEST_SUITE === "real";
+  const suite = process.env.SILICONIZE_TEST_SUITE ?? "fake";
+  const real = suite === "real";
   const mocha = new Mocha({ ui: "bdd", color: true, timeout: real ? 600000 : 60000 });
-  mocha.addFile(path.resolve(__dirname, real ? "real.test.js" : "extension.test.js"));
+  const file = { real: "real.test.js", noboard: "noboard.test.js" }[suite] ?? "extension.test.js";
+  mocha.addFile(path.resolve(__dirname, file));
   return new Promise((resolve, reject) => {
     mocha.run((failures) => (failures ? reject(new Error(`${failures} tests failed`)) : resolve()));
   });

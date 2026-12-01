@@ -39,7 +39,7 @@ describe("Siliconize Studio in VS Code", () => {
 
   it("contributes the sidebar: the Siliconize container, the Hardware tree and the title bar command", async () => {
     const pkg = vscode.extensions.getExtension("hussainak.siliconize-studio")!.packageJSON;
-    assert.strictEqual(pkg.version, "0.1.1");
+    assert.strictEqual(pkg.version, "0.1.2");
     assert.strictEqual(pkg.contributes.viewsContainers.activitybar[0].id, "siliconize");
     assert.strictEqual(pkg.contributes.views.siliconize[0].id, "siliconizeStudio.hardware");
     const titleCmds = pkg.contributes.menus["editor/title"].map((m: { command: string; when: string }) => [m.command, m.when]);

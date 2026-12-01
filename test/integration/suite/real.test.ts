@@ -90,7 +90,7 @@ describe("Siliconize Studio in VS Code with the real service", () => {
     assert.deepStrictEqual(snap.shown.sort(), ["dataflow", "device", "schematic"]);
     await until("the page of the view", () => api.hardwareView(doc.uri.fsPath, "gcd")?.webviewReady, 60);
     assert.strictEqual(snap.loadState, "idle", "viewing does not arm the load button");
-    assert.deepStrictEqual([snap.context.build?.state, snap.context.board?.name, snap.context.board?.device], ["ok", "icebreaker", undefined]);
+    assert.deepStrictEqual([snap.context.build?.state, snap.context.board?.name, snap.context.board?.device], ["ok", "icebreaker", "ice40up5k"]);
   });
 
   it("Prepare for FPGA: builds and verifies (Python = IR = RTL = netlist), arms the button, loads nothing", async () => {

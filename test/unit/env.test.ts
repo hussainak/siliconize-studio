@@ -63,11 +63,17 @@ describe("python environment", () => {
   });
 
   it("classifies the environment", async () => {
-    const run = (code1: number, code2: number) => async (_c: string, a: string[]) => ({ code: a[0] === "--version" ? code1 : code2, stdout: "" });
+    const run = (version: number, pkg: number, pip = 0) => async (_c: string, a: string[]) =>
+      ({ code: a[0] === "--version" ? version : a[0] === "-c" ? pkg : pip, stdout: "" });
     assert.strictEqual(await checkEnv("/v/python", () => false), "missing");
     assert.strictEqual(await checkEnv("/v/python", () => true, run(1, 0)), "broken");
     assert.strictEqual(await checkEnv("/v/python", () => true, run(0, 1)), "noPackage");
     assert.strictEqual(await checkEnv("/v/python", () => true, run(0, 0)), "ready");
+  });
+
+  it("a venv without pip (its creation was interrupted) is broken, so it is made again", async () => {
+    const run = async (_c: string, a: string[]) => ({ code: a[0] === "--version" ? 0 : 1, stdout: "" });
+    assert.strictEqual(await checkEnv("/v/python", () => true, run), "broken");
   });
 
   it("reads extras out of an install hint", () => {

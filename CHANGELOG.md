@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.1.2 (preview)
+
+* **Fixed: a stuck environment setup.** If the first setup was cancelled or failed while the private Python
+  environment was being created, the half-made environment had no pip, and every later attempt failed with
+  "No module named pip". Such an environment is now recognised and made again, and a cancelled or failed creation
+  removes what it left behind.
+* Tested in VS Code with no board selected: the sidebar says so, and its board entry opens the board picker.
+
 ## 0.1.1 (preview)
 
 Easier to find.
