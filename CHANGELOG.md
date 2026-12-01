@@ -1,6 +1,10 @@
 # Changelog
 
-## 0.1.2 (preview)
+## 0.1.3
+
+* Released as a regular version (no preview label).
+
+## 0.1.2
 
 * **Fixed: a stuck environment setup.** If the first setup was cancelled or failed while the private Python
   environment was being created, the half-made environment had no pip, and every later attempt failed with
@@ -8,7 +12,7 @@
   removes what it left behind.
 * Tested in VS Code with no board selected: the sidebar says so, and its board entry opens the board picker.
 
-## 0.1.1 (preview)
+## 0.1.1
 
 Easier to find.
 
@@ -23,7 +27,7 @@ Easier to find.
   the design on the board's pins and loads it, and the view says that the pins are the result. They are verified
   as RTL and as the vendor netlist (they have no IR step).
 
-## 0.1.0 (preview)
+## 0.1.0
 
 First release.
 

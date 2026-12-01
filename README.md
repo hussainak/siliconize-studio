@@ -24,7 +24,7 @@ What you get:
 * **Nothing to set up.** The extension keeps its own Python environment and installs the open-source
   [siliconize](https://github.com/hussainak/siliconize) compiler and tools into it.
 
-Siliconize Studio is a preview (version 0.1). All screenshots on this page are from the extension running in
+All screenshots on this page are from the extension running in
 VS Code.
 
 ## Put a trained model on an FPGA
