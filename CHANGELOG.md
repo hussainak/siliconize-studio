@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.1.4
+
+* **View Verilog** is now a CodeLens entry above every function (between View hardware and Prepare for FPGA) and a
+  button in the hardware view, above Load onto FPGA. It opens the generated Verilog beside the source, compiling
+  first when needed.
+* **CodeLens and the sidebar list only functions that can become hardware**: those with a hardware type in their
+  annotations (`UInt`, `SInt`, fixed point, `Array`, pins, NumPy integers, or an alias of one defined in the file), or
+  with every parameter and the return annotated as plain `int` / `bool`. Helpers, tests and computer-side code such as
+  `def main() -> None` no longer show Compile or Prepare for FPGA.
+
 ## 0.1.3
 
 * Released as a regular version (no preview label).

@@ -31,7 +31,7 @@ const STATE_TEXT: Record<LoadStateName, string> = {
   done: "Done", error: "Failed",
 };
 
-export function renderPanel(el: HTMLElement, d: PanelData, onLoad: () => void): void {
+export function renderPanel(el: HTMLElement, d: PanelData, onLoad: () => void, onVerilog: () => void): void {
   el.replaceChildren();
   const { ctx } = d;
   html("h3", {}, el, "Design");
@@ -50,6 +50,8 @@ export function renderPanel(el: HTMLElement, d: PanelData, onLoad: () => void): 
   html("dt", {}, bk, "port");
   html("dd", {}, bk, ctx.board?.port ?? "no port selected");
   const gate = loadGate(ctx, d.load.state);
+  const vb = html("button", { class: "hv-verilog", type: "button", title: "Open the generated Verilog beside the source" }, el, "View Verilog");
+  vb.addEventListener("click", onVerilog);
   const btn = html("button", { class: "hv-load", type: "button" }, el, gate.label);
   btn.disabled = !gate.enabled;
   if (gate.reason) btn.title = gate.reason;

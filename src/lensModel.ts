@@ -54,8 +54,32 @@ export function functionAtLine(fns: FunctionDef[], line: number, lineCount: numb
   return best;
 }
 
-/** Parameter names (and annotation text) of the def that starts at `defLine`. */
-export function parseSignature(text: string, defLine: number): ParamDef[] {
+// Annotation words of a hardware type: the siliconize types, pins, NumPy integer types.
+const HW_WORD = /\b(UInt|SInt|UFixed|SFixed|Array|In|Out|NDArray|u?int(8|16|32|64))\b/;
+// Annotations built only from Python's int and bool (and tuples of them), which the compiler also takes.
+const PLAIN_INT = /^(int|bool|tuple|[\s,\[\]])+$/;
+
+/**
+ * The top-level functions that can be compiled for an FPGA: one of their annotations names a hardware type (directly
+ * or through an alias such as `X = SFixed[4, 8]` in the same file), or the parameters and the return are all
+ * annotated with plain int / bool. Helpers, tests and host code (`def main() -> None`) get no CodeLens.
+ */
+export function hardwareFunctions(text: string): FunctionDef[] {
+  const aliases = [...text.matchAll(/^([A-Za-z_]\w*)\s*(?::[^=]*)?=\s*(.+)$/gm)].filter((m) => HW_WORD.test(m[2])).map((m) => m[1]);
+  const word = aliases.length ? new RegExp(`${HW_WORD.source}|\\b(${aliases.join("|")})\\b`) : HW_WORD;
+  return findFunctions(text).filter((fn) => {
+    const params = parseSignature(text, fn.line);
+    const ret = returnAnnotation(text, fn.line);
+    const anns = [...params.map((p) => p.annotation), ret];
+    if (anns.some((a) => a !== undefined && word.test(a))) {
+      return true;
+    }
+    return ret !== undefined && anns.every((a) => a !== undefined && PLAIN_INT.test(a));
+  });
+}
+
+/** The def's text from its line to the end of its parameter list (`open`, `close`: the parentheses). */
+function defText(text: string, defLine: number): { s: string; open: number; close: number } {
   const lines = text.split(/\r?\n/);
   let s = "";
   for (let i = defLine; i < lines.length; i++) {
@@ -78,6 +102,23 @@ export function parseSignature(text: string, defLine: number): ParamDef[] {
       }
     }
   }
+  return { s, open, close };
+}
+
+/** The return annotation of the def at `defLine` (the text after `->`), if any. */
+export function returnAnnotation(text: string, defLine: number): string | undefined {
+  const { s, close } = defText(text, defLine);
+  if (close < 0) {
+    return undefined;
+  }
+  const rest = s.slice(close + 1);                      // (the rest of the line that closes the parameters)
+  const m = /^\s*->\s*(.*?)\s*:\s*(#.*)?$/m.exec(rest);
+  return m ? m[1] : undefined;
+}
+
+/** Parameter names (and annotation text) of the def that starts at `defLine`. */
+export function parseSignature(text: string, defLine: number): ParamDef[] {
+  const { s, open, close } = defText(text, defLine);
   if (open < 0 || close < 0) {
     return [];
   }
@@ -153,15 +194,17 @@ export const LENS_COMMANDS = {
   compile: "siliconizeStudio.compile",
   simulate: "siliconizeStudio.simulate",
   view: "siliconizeStudio.viewHardware",
+  verilog: "siliconizeStudio.openVerilog",
   prepare: "siliconizeStudio.prepareForFpga",
 } as const;
 
-/** Compile | Simulate | View hardware | Prepare for FPGA | summary. Nothing here loads a board. */
+/** Compile | Simulate | View hardware | View Verilog | Prepare for FPGA | summary. Nothing here loads a board. */
 export function lensesFor(fn: FunctionDef, summaryText?: string): LensSpec[] {
   const l: LensSpec[] = [
     { line: fn.line, title: "Compile", command: LENS_COMMANDS.compile, tooltip: "Compile this function to Verilog" },
     { line: fn.line, title: "Simulate", command: LENS_COMMANDS.simulate, tooltip: "Run the generated testbench against the Python model" },
     { line: fn.line, title: "View hardware", command: LENS_COMMANDS.view, tooltip: "Open the hardware view" },
+    { line: fn.line, title: "View Verilog", command: LENS_COMMANDS.verilog, tooltip: "Open the generated Verilog beside the source" },
     {
       line: fn.line,
       title: "Prepare for FPGA",

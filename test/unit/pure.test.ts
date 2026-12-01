@@ -7,7 +7,7 @@ import { FpgaSession } from "../../src/fpgaSession";
 import { buildTree, doctorSummary } from "../../src/sidebarModel";
 import { ConfirmationState, MementoLike } from "../../src/confirm";
 import { formatSummary } from "../../src/format";
-import { LENS_COMMANDS, findFunctions, functionAtLine, lensesFor, parseSignature } from "../../src/lensModel";
+import { LENS_COMMANDS, findFunctions, functionAtLine, hardwareFunctions, lensesFor, parseSignature, returnAnnotation } from "../../src/lensModel";
 import { parseSourceMap, sameFile } from "../../src/sourceMap";
 import { buildSnippet } from "../../src/snippetText";
 import { renderDoctor } from "../../src/doctorPanel.render";
@@ -102,12 +102,31 @@ describe("CodeLens model", () => {
     assert.deepStrictEqual(fns2, [{ name: "two", line: 0 }]);
   });
 
-  it("gives four lenses per function in the agreed order, plus a summary when known", () => {
+  it("gives five lenses per function in the agreed order, plus a summary when known", () => {
     const [fn] = findFunctions("def mac(a, b):\n    return a\n");
-    assert.deepStrictEqual(lensesFor(fn).map((l) => l.title), ["Compile", "Simulate", "View hardware", "Prepare for FPGA"]);
+    assert.deepStrictEqual(lensesFor(fn).map((l) => l.title), ["Compile", "Simulate", "View hardware", "View Verilog", "Prepare for FPGA"]);
     const withSummary = lensesFor(fn, "42 LUT · 1 DSP");
-    assert.strictEqual(withSummary.length, 5);
+    assert.strictEqual(withSummary.length, 6);
     assert.ok(withSummary.every((l) => l.line === 0));
+  });
+
+  it("puts lenses only on functions that can be compiled for an FPGA", () => {
+    const names = (t: string) => hardwareFunctions(t).map((f) => f.name);
+    const host = [
+      "from siliconize import UInt",
+      "def add(a: UInt[8], b: UInt[8]) -> UInt[9]:\n    return a + b",
+      "def bitstream():\n    pass",
+      "def number(prompt: str) -> int | None:\n    pass",
+      "def main() -> None:\n    pass",
+      "def relu(x):\n    return x",
+      "def test_add():\n    pass",
+    ].join("\n\n");
+    assert.deepStrictEqual(names(host), ["add"]);
+    assert.deepStrictEqual(names("def blinky(led: Out[UInt[1]]):\n    pass\n"), ["blinky"], "a design on pins has no return");
+    assert.deepStrictEqual(names("X = SFixed[4, 8]\nOUT: type = SFixed[8, 8]\ndef layer(a: X, b: X) -> tuple[OUT, OUT]:\n    pass\n"), ["layer"], "type aliases");
+    assert.deepStrictEqual(names("def mac(a: int, b: int) -> int:\n    pass\ndef f(a: int, b) -> int:\n    pass\ndef g(a: float) -> float:\n    pass\n"), ["mac"]);
+    assert.deepStrictEqual(names("def dot(\n    a: NDArray[np.int8, 4],\n    b: NDArray[np.int8, 4],\n) -> np.int32:\n    pass\n"), ["dot"], "a def over several lines");
+    assert.strictEqual(returnAnnotation("def f(a) -> tuple[UInt[8], UInt[8]]:  # two results\n", 0), "tuple[UInt[8], UInt[8]]");
   });
 
   it("never offers a direct load from a lens", () => {
@@ -312,8 +331,8 @@ describe("what the extension contributes", () => {
   const pkg = JSON.parse(fs.readFileSync(path.resolve(__dirname, "../../../package.json"), "utf8"));
   const c = pkg.contributes;
 
-  it("is version 0.1.3 with an activity bar container, its icon and the Hardware tree view", () => {
-    assert.strictEqual(pkg.version, "0.1.3");
+  it("is version 0.1.4 with an activity bar container, its icon and the Hardware tree view", () => {
+    assert.strictEqual(pkg.version, "0.1.4");
     const container = c.viewsContainers.activitybar[0];
     assert.strictEqual(container.id, "siliconize");
     const icon = fs.readFileSync(path.resolve(__dirname, "../../..", container.icon), "utf8");

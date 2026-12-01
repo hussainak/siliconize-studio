@@ -73,7 +73,7 @@ button, select, input { font: inherit; color: inherit; }
 .hv-tabs { display: flex; gap: 2px; }
 .hv-tab { background: transparent; border: none; border-bottom: 2px solid transparent; padding: 4px 10px; cursor: pointer; color: var(--muted); }
 .hv-tab[aria-selected="true"] { color: var(--fg); border-bottom-color: var(--focus); }
-.hv-tab:focus-visible, .hv-btn:focus-visible, .hv-load:focus-visible { outline: 1px solid var(--focus); outline-offset: 1px; }
+.hv-tab:focus-visible, .hv-btn:focus-visible, .hv-load:focus-visible, .hv-verilog:focus-visible { outline: 1px solid var(--focus); outline-offset: 1px; }
 .hv-spacer { flex: 1; }
 .hv-tools { display: flex; gap: 4px; align-items: center; }
 .hv-btn { background: var(--btn2-bg); color: var(--btn2-fg); border: 1px solid transparent; border-radius: 2px; padding: 2px 8px; cursor: pointer; }
@@ -113,6 +113,8 @@ button, select, input { font: inherit; color: inherit; }
 .hv-checks .fail .ic { color: var(--fail); }
 .hv-checks .notRun .ic, .hv-checks .running .ic { color: var(--muted); }
 .hv-checks .d { color: var(--muted); display: block; }
+.hv-verilog { width: 100%; margin-top: 8px; padding: 5px 8px; border: 1px solid transparent; border-radius: 2px; background: var(--btn2-bg); color: var(--btn2-fg); cursor: pointer; }
+.hv-verilog:hover { filter: brightness(1.15); }
 .hv-load { width: 100%; margin-top: 8px; padding: 6px 8px; border: none; border-radius: 2px; background: var(--btn-bg); color: var(--btn-fg); cursor: pointer; font-weight: 600; }
 .hv-load:hover:not(:disabled) { background: var(--btn-hover); }
 .hv-load:disabled { cursor: not-allowed; background: color-mix(in srgb, var(--fg) 12%, transparent); color: var(--muted); }

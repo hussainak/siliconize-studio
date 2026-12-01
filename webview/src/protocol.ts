@@ -24,6 +24,7 @@
  *   {type:"ready"}                    once loaded (the extension then sends show/context)
  *   {type:"reveal", file, line, col?} a block, node or tile was clicked
  *   {type:"load", board, port?}       the user pressed "Load onto FPGA"
+ *   {type:"openVerilog"}              the user pressed "View Verilog" (the generated Verilog of this design)
  */
 
 import type { TimingData } from "./model/timing";
@@ -77,7 +78,8 @@ export type ToWebview =
 export type FromWebview =
   | { type: "ready" }
   | { type: "reveal"; file: string; line: number; col?: number }
-  | { type: "load"; board: string; port?: string };
+  | { type: "load"; board: string; port?: string }
+  | { type: "openVerilog" };
 
 const VIEWS: ViewName[] = ["schematic", "dataflow", "device"];
 const LOAD_STATES: LoadStateName[] = ["idle", "building", "ready", "loading", "done", "error"];
@@ -188,6 +190,11 @@ export class Controller {
   reveal(file: string, line: number, col?: number): void {
     if (!file || !(line >= 1)) return;
     this.host.postMessage(col !== undefined ? { type: "reveal", file, line, col } : { type: "reveal", file, line });
+  }
+
+  /** "View Verilog": always available (the extension compiles first when needed). */
+  openVerilog(): void {
+    this.host.postMessage({ type: "openVerilog" });
   }
 
   /** "Load onto FPGA": only sent when the button is enabled. */

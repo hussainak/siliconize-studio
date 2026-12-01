@@ -4,7 +4,7 @@
 import * as vscode from "vscode";
 import { Ctx, cfg } from "./ctx";
 import { formatSummary } from "./format";
-import { findFunctions, lensesFor } from "./lensModel";
+import { hardwareFunctions, lensesFor } from "./lensModel";
 
 export class SiliconizeCodeLensProvider implements vscode.CodeLensProvider {
   private readonly emitter = new vscode.EventEmitter<void>();
@@ -19,7 +19,7 @@ export class SiliconizeCodeLensProvider implements vscode.CodeLensProvider {
       return [];
     }
     const out: vscode.CodeLens[] = [];
-    for (const fn of findFunctions(doc.getText())) {
+    for (const fn of hardwareFunctions(doc.getText())) {
       const entry = this.ctx.store.get(doc.uri.fsPath, fn.name);
       const summary = entry?.result.ok ? formatSummary(entry.summary, entry.stale) : undefined;
       for (const l of lensesFor(fn, summary)) {

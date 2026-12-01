@@ -39,7 +39,7 @@ describe("Siliconize Studio in VS Code", () => {
 
   it("contributes the sidebar: the Siliconize container, the Hardware tree and the title bar command", async () => {
     const pkg = vscode.extensions.getExtension("hussainak.siliconize-studio")!.packageJSON;
-    assert.strictEqual(pkg.version, "0.1.3");
+    assert.strictEqual(pkg.version, "0.1.4");
     assert.strictEqual(pkg.contributes.viewsContainers.activitybar[0].id, "siliconize");
     assert.strictEqual(pkg.contributes.views.siliconize[0].id, "siliconizeStudio.hardware");
     const titleCmds = pkg.contributes.menus["editor/title"].map((m: { command: string; when: string }) => [m.command, m.when]);
@@ -62,9 +62,9 @@ describe("Siliconize Studio in VS Code", () => {
     assert.ok(!sent().includes("compile"), "listing the workspace compiles nothing");
   });
 
-  it("shows four CodeLens entries above the public function only", async () => {
+  it("shows five CodeLens entries above the public function only", async () => {
     const l = await lenses(doc);
-    assert.deepStrictEqual(l.map((x) => x.command?.title), ["Compile", "Simulate", "View hardware", "Prepare for FPGA"]);
+    assert.deepStrictEqual(l.map((x) => x.command?.title), ["Compile", "Simulate", "View hardware", "View Verilog", "Prepare for FPGA"]);
     assert.ok(l.every((x) => x.range.start.line === 0));
   });
 

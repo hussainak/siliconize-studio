@@ -117,4 +117,6 @@ test("load request goes out only when allowed", () => {
   c.handle({ type: "context", data: { ...VERIFIED, board: { name: "mojo_v3", port: null } } });
   c.requestLoad();
   assert.deepEqual(sent.at(-1), { type: "load", board: "mojo_v3" }, "the port is optional");
+  c.openVerilog();
+  assert.deepEqual(sent.at(-1), { type: "openVerilog" }, "View Verilog needs no board");
 });

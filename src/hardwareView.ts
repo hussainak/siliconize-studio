@@ -193,6 +193,8 @@ export class HardwareViews {
       }
     } else if (m.type === "reveal" && typeof m.file === "string" && typeof m.line === "number") {
       await this.reveal(p, m.file, m.line);
+    } else if (m.type === "openVerilog") {
+      await vscode.commands.executeCommand("siliconizeStudio.openVerilog", { uri: p.target.doc.uri.toString(), name: p.target.fn.name });
     } else if (m.type === "load") {
       await this.load(p, m as Extract<FromWebview, { type: "load" }>);
     }

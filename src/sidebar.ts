@@ -6,7 +6,7 @@
 import * as vscode from "vscode";
 import { Ctx, cfg } from "./ctx";
 import { formatSummary } from "./format";
-import { findFunctions } from "./lensModel";
+import { hardwareFunctions } from "./lensModel";
 import { classifyModelFile } from "./modelFiles";
 import { DoctorResult } from "./protocol";
 import { ModelFileInfo, PythonFileInfo, TreeNode, buildTree, doctorSummary, isEmpty } from "./sidebarModel";
@@ -125,13 +125,13 @@ export class SiliconizeSidebar implements vscode.TreeDataProvider<TreeNode>, vsc
     try {
       const open = vscode.workspace.textDocuments.find((d) => d.uri.toString() === uri.toString());
       if (open) {
-        return findFunctions(open.getText());
+        return hardwareFunctions(open.getText());
       }
       const stat = await vscode.workspace.fs.stat(uri);
       if (stat.size > MAX_BYTES) {
         return [];
       }
-      return findFunctions(Buffer.from(await vscode.workspace.fs.readFile(uri)).toString("utf8"));
+      return hardwareFunctions(Buffer.from(await vscode.workspace.fs.readFile(uri)).toString("utf8"));
     } catch {
       return [];
     }

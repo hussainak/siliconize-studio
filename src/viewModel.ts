@@ -34,7 +34,8 @@ export type ToWebview =
 export type FromWebview =
   | { type: "ready" }
   | { type: "reveal"; file: string; line: number; col?: number }
-  | { type: "load"; board?: string; port?: string; flash?: boolean };
+  | { type: "load"; board?: string; port?: string; flash?: boolean }
+  | { type: "openVerilog" };
 
 /** The side panel: what is known about the design, its board and its checks. */
 export function panelContext(o: {

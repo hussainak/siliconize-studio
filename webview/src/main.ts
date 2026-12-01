@@ -297,7 +297,7 @@ class App implements ViewSink {
     }
     const family = placement?.device?.family ?? netlist?.family;
     const design = { family, device: placement?.device?.name };
-    renderPanel(this.panelEl, { ctx: this.ctx, utilization, utilSource, utilScope, timing: this.timing(), load: this.load, design }, () => this.controller.requestLoad());
+    renderPanel(this.panelEl, { ctx: this.ctx, utilization, utilSource, utilScope, timing: this.timing(), load: this.load, design }, () => this.controller.requestLoad(), () => this.controller.openVerilog());
   }
 }
 

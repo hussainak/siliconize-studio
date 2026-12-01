@@ -39,7 +39,7 @@ describe("Siliconize Studio in VS Code with the real service", () => {
   });
 
   it("compiles on demand: the summary lens, no diagnostics", async () => {
-    assert.deepStrictEqual(await lenses(doc), ["Compile", "Simulate", "View hardware", "Prepare for FPGA"]);
+    assert.deepStrictEqual(await lenses(doc), ["Compile", "Simulate", "View hardware", "View Verilog", "Prepare for FPGA"]);
     await vscode.commands.executeCommand("siliconizeStudio.compile", arg());
     const titles = await lenses(doc);
     assert.ok(titles.some((t) => /^design: \d+ LUT · \d+ DSP · \d+-\d+ cycles · 12 MHz met$/.test(t)), titles.join("|"));
