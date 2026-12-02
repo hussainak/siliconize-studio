@@ -11,6 +11,7 @@ import {
   parsePythonVersion,
   pipInstallCommand,
   pythonCandidates,
+  venvLocation,
   venvPython,
 } from "../../src/pythonEnv";
 
@@ -55,6 +56,15 @@ describe("python environment", () => {
   it("shows the exact command with quoting", () => {
     const c = pipInstallCommand("/v/bin/python", "siliconize[sim,synth]");
     assert.strictEqual(displayCommand(c), '/v/bin/python -m pip install --upgrade "siliconize[sim,synth]"');
+  });
+
+  it("keeps the venv off paths with whitespace", () => {
+    assert.strictEqual(venvLocation("/home/u/.config/Code/User/globalStorage/x", "/home/u"),
+      "/home/u/.config/Code/User/globalStorage/x/venv");
+    assert.strictEqual(venvLocation("/Users/h.k/Library/Application Support/Code/User/globalStorage/x", "/Users/h.k"),
+      "/Users/h.k/.siliconize-studio/venv");
+    assert.strictEqual(venvLocation("/Users/a b/Library/Application Support/x", "/Users/a b"),
+      "/Users/a b/Library/Application Support/x/venv");
   });
 
   it("locates the venv interpreter per platform", () => {

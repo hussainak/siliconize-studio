@@ -3,6 +3,7 @@
 
 // The extension's own Python environment (a venv in the global storage) and the service launch spec.
 import * as fs from "fs";
+import * as os from "os";
 import * as vscode from "vscode";
 import { pathToFileURL } from "url";
 import { cfg, message, workspaceRoot } from "./ctx";
@@ -17,6 +18,7 @@ import {
   findPython,
   pipInstallCommand,
   runProcess,
+  venvLocation,
   venvPython,
 } from "./pythonEnv";
 import { LaunchSpec } from "./serviceClient";
@@ -35,7 +37,7 @@ export class EnvManager {
   ) {}
 
   get venvDir(): string {
-    return vscode.Uri.joinPath(this.extension.globalStorageUri, "venv").fsPath;
+    return venvLocation(this.extension.globalStorageUri.fsPath, os.homedir());
   }
   get python(): string {
     return venvPython(this.venvDir, process.platform);

@@ -64,6 +64,17 @@ export async function findPython(
   return undefined;
 }
 
+/**
+ * Where the private venv lives: the extension's global storage, unless its path has whitespace (macOS always does:
+ * "~/Library/Application Support/..."). Verilator's pip package cannot run from such a path (its Perl driver and the
+ * generated makefiles split it), so then `~/.siliconize-studio/venv` is used. If that has whitespace too, the global
+ * storage is kept and the simulator reports the problem.
+ */
+export function venvLocation(globalStorage: string, home: string): string {
+  const candidates = [path.join(globalStorage, "venv"), path.join(home, ".siliconize-studio", "venv")];
+  return candidates.find((p) => !/\s/.test(p)) ?? candidates[0];
+}
+
 export function venvPython(venvDir: string, platform: NodeJS.Platform): string {
   return platform === "win32" ? path.join(venvDir, "Scripts", "python.exe") : path.join(venvDir, "bin", "python");
 }

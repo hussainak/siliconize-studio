@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.1.5
+
+* **Fixed: Simulate failed on macOS** with `Can't exec ".../Library/Application": No such file or directory`. VS Code
+  keeps extension data under `~/Library/Application Support`, and Verilator cannot run from a path with a space (its
+  driver script and the makefiles it writes split the path). The private Python environment now goes to
+  `~/.siliconize-studio/venv` whenever the default location has whitespace. After updating, the first Compile or
+  Simulate asks once to set the environment up again in the new place.
+
 ## 0.1.4
 
 * **View Verilog** is now a CodeLens entry above every function (between View hardware and Prepare for FPGA) and a
