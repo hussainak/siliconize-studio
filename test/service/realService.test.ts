@@ -12,6 +12,7 @@ import { execFileSync } from "child_process";
 import * as fs from "fs";
 import * as path from "path";
 import { renderDoctor } from "../../src/doctorPanel.render";
+import { confirmation, floatParams, openQuestions, refusalText } from "../../src/enableModel";
 import { FpgaSession, LoadNotAllowedError } from "../../src/fpgaSession";
 import { formatSummary } from "../../src/format";
 import { buildImportParams } from "../../src/modelFiles";
@@ -69,7 +70,7 @@ describe("the extension's client against the real siliconize service", function 
     const info = await client.start();
     assert.strictEqual(info.protocol, 1);
     assert.match(info.version, /^\d+\.\d+/);
-    for (const m of ["compile", "ir_graph", "schedule", "netlist_json", "placement", "fit", "simulate", "verify", "boards", "run_board", "try_call", "import_model", "doctor", "shutdown"]) {
+    for (const m of ["compile", "ir_graph", "schedule", "netlist_json", "placement", "fit", "simulate", "verify", "boards", "run_board", "try_call", "import_model", "infer_signature", "doctor", "shutdown"]) {
       assert.ok(info.methods.includes(m), `the service has no ${m}`);
     }
     assert.ok("yosys" in info.tools && "verilator" in info.tools);
@@ -346,6 +347,37 @@ describe("the extension's client against the real siliconize service", function 
     // a weight-only file never reaches the service; the service refuses a missing calibration file
     assert.ok(!buildImportParams({ model: "w.safetensors", out: "o.py", calib }).ok);
     await assert.rejects(client.request("import_model", { ...built.params, calib: path.join(WORK, "missing.npy") }), (e: unknown) => e instanceof RpcError && e.kind === "invalidParams");
+  });
+
+  it("infer_signature: the interactive example, observed calls and floats, as the Enable for FPGA command asks", async () => {
+    const interactive = [
+      "def add(a, b):", "    return a + b", "", "", "def read_number(prompt):", "    while True:", "        try:", "            n = int(input(prompt))",
+      "        except ValueError:", "            print('Not a whole number')", "            continue", "        if 0 <= n <= 255:", "            return n", "", "",
+      "def main():", "    a = read_number('a: ')", "    b = read_number('b: ')", "    print('Sum:', add(a, b))", "", "", "if __name__ == '__main__':", "    main()", "",
+    ].join("\n");
+    const file = path.join(WORK, "interactive.py");
+    const ask = (fn: string, given?: Record<string, unknown>, text = interactive, f = file) =>
+      client.request("infer_signature", { file: f, function: fn, text, version: 3, ...(given ? { given: given as never } : {}) });
+    const started = Date.now();
+    const first = await ask("add");
+    assert.ok(Date.now() - started < 15000, "input() reached the end of the input at once");
+    assert.ok(first.ok && !first.complete && first.version === 3);
+    assert.deepStrictEqual(openQuestions(first), ["a", "b"]);
+    const done = await ask("add", { a: { range: [0, 255] }, b: { range: [0, 255] } });
+    assert.strictEqual(done.signature, "def add(a: UInt[8], b: UInt[8]) -> UInt[9]:");
+    assert.deepStrictEqual(done.imports, ["UInt"]);
+    assert.match(confirmation(done).detail, /^def add\(a: UInt\[8\], b: UInt\[8\]\) -> UInt\[9\]:\n\na: UInt\[8\]  \(range 0\.\.255 given by you\)/);
+    const refused = await ask("read_number");
+    assert.ok(!refused.ok);
+    assert.match(refusalText(refused), /^read_number\(\) cannot become hardware \(line 7\): .*Try statements/);
+    const scale = await ask("scale", undefined, "def scale(a, b):\n    return a * 3 - b\n\n\nif __name__ == '__main__':\n    scale(3, 7)\n    scale(200, -5)\n", path.join(WORK, "scale.py"));
+    assert.strictEqual(scale.signature, "def scale(a: UInt[8], b: SInt[4]) -> SInt[11]:");
+    const axpy = await ask("axpy", undefined, "def axpy(a, x, y):\n    return a * x + y\n\n\nif __name__ == '__main__':\n    axpy(2.0, 1.5, 0.25)\n", path.join(WORK, "axpy.py"));
+    assert.strictEqual(axpy.signature, "def axpy(a: Float32, x: Float32, y: Float32) -> Float32:");
+    assert.deepStrictEqual(floatParams(axpy).map((p) => p.name), ["a", "x", "y"]);
+    const half = await ask("axpy", { a: { format: "Float16" }, x: { format: "Float16" }, y: { format: "Float16" } }, "def axpy(a, x, y):\n    return a * x + y\n\n\nif __name__ == '__main__':\n    axpy(2.0, 1.5, 0.25)\n", path.join(WORK, "axpy.py"));
+    assert.strictEqual(half.signature, "def axpy(a: Float16, x: Float16, y: Float16) -> Float16:");
+    await assert.rejects(ask("nope"), (e: unknown) => e instanceof RpcError && e.kind === "invalidParams");
   });
 
   it("cancellation: $/cancelRequest ends the request with `cancelled`; the service carries on", async () => {

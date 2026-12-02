@@ -39,7 +39,7 @@ describe("Siliconize Studio in VS Code", () => {
 
   it("contributes the sidebar: the Siliconize container, the Hardware tree and the title bar command", async () => {
     const pkg = vscode.extensions.getExtension("hussainak.siliconize-studio")!.packageJSON;
-    assert.strictEqual(pkg.version, "0.1.6");
+    assert.strictEqual(pkg.version, "0.2.0");
     assert.strictEqual(pkg.contributes.viewsContainers.activitybar[0].id, "siliconize");
     assert.strictEqual(pkg.contributes.views.siliconize[0].id, "siliconizeStudio.hardware");
     const titleCmds = pkg.contributes.menus["editor/title"].map((m: { command: string; when: string }) => [m.command, m.when]);
@@ -121,5 +121,27 @@ describe("Siliconize Studio in VS Code", () => {
     assert.deepStrictEqual(snap.context.verify?.map((s) => s.state), ["pass", "pass", "pass"]);
     assert.deepStrictEqual(snap.shown.sort(), ["dataflow", "device", "schematic"]);
     assert.strictEqual(snap.loadedPort, undefined);
+  });
+
+  it("Enable for FPGA with a siliconize that cannot suggest types yet: offers the upgrade, edits nothing", async () => {
+    const f = vscode.workspace.workspaceFolders![0].uri;
+    const uri = vscode.Uri.joinPath(f, "plain.py");
+    const text = "def add(a, b):\n    return a + b\n";
+    await vscode.workspace.fs.writeFile(uri, Buffer.from(text));
+    const plain = await vscode.workspace.openTextDocument(uri);
+    assert.deepStrictEqual((await lenses(plain)).map((x) => x.command?.title), ["Enable for FPGA"]);
+    const shown: string[][] = [];
+    const real = vscode.window.showWarningMessage;
+    (vscode.window as any).showWarningMessage = async (m: string, ...items: string[]) => (shown.push([m, ...items]), undefined);
+    try {
+      await vscode.commands.executeCommand("siliconizeStudio.enableForFpga", { uri: uri.toString(), name: "add" });
+    } finally {
+      (vscode.window as any).showWarningMessage = real;
+    }
+    assert.ok(sent().includes("infer_signature"));
+    assert.strictEqual(shown.length, 1);
+    assert.match(shown[0][0], /cannot suggest types yet/);
+    assert.deepStrictEqual(shown[0].slice(1), ["Upgrade siliconize"]);
+    assert.strictEqual(plain.getText(), text);
   });
 });

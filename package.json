@@ -2,7 +2,7 @@
   "name": "siliconize-studio",
   "displayName": "Siliconize Studio",
   "description": "Put trained ML models and Python functions on an FPGA: convert, check the hardware against the Python, see it as a schematic, and load it onto a board.",
-  "version": "0.1.6",
+  "version": "0.2.0",
   "publisher": "hussainak",
   "icon": "images/icon.png",
   "galleryBanner": {
@@ -91,6 +91,11 @@
         "title": "Prepare for FPGA",
         "category": "Siliconize",
         "icon": "$(chip)"
+      },
+      {
+        "command": "siliconizeStudio.enableForFpga",
+        "title": "Enable for FPGA (add hardware type annotations)",
+        "category": "Siliconize"
       },
       {
         "command": "siliconizeStudio.insertSnippet",
@@ -291,7 +296,7 @@
         "siliconizeStudio.codeLens.enabled": {
           "type": "boolean",
           "default": true,
-          "description": "Show Compile, Simulate, View hardware and Prepare for FPGA above top-level functions."
+          "description": "Show Compile, Simulate, View hardware and Prepare for FPGA above hardware functions, and Enable for FPGA above the others."
         },
         "siliconizeStudio.logProtocol": {
           "type": "boolean",

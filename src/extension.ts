@@ -8,6 +8,7 @@ import { compileCommand, resolveTarget, simulateCommand, verifyCommand } from ".
 import { ConfirmationState } from "./confirm";
 import { Ctx, cfg, workspaceRoot } from "./ctx";
 import { showDoctor } from "./doctorPanel";
+import { enableForFpgaCommand } from "./enableForFpga";
 import { EnvManager, reportError } from "./envManager";
 import { HardwareViews, PanelSnapshot, prepareCommand } from "./hardwareView";
 import { importModelCommand } from "./importModel";
@@ -54,6 +55,7 @@ export function activate(context: vscode.ExtensionContext): StudioApi {
   const verilog = new VerilogView(ctx);
   const sidebar = new SiliconizeSidebar(ctx);
   const entry = new SidebarEntry();
+  const lenses = new SiliconizeCodeLensProvider(ctx);
 
   client.onCrash((detail) => {
     void vscode.window
@@ -88,6 +90,11 @@ export function activate(context: vscode.ExtensionContext): StudioApi {
   // "Prepare for FPGA" builds, verifies and opens the hardware view. It never loads a board:
   // the only load path is the "Load onto FPGA" button inside the hardware view.
   reg("siliconizeStudio.prepareForFpga", guarded((a: Arg) => prepareCommand(views, a)));
+  // "Enable for FPGA" writes the types into the source; the lenses and the sidebar then list the function as hardware.
+  reg("siliconizeStudio.enableForFpga", guarded((a: Arg) => enableForFpgaCommand(ctx, a, () => {
+    lenses.refresh();
+    void sidebar.refresh();
+  })));
   reg("siliconizeStudio.openVerilog", guarded((a: Arg) => verilog.open(a)));
   reg("siliconizeStudio.insertSnippet", guarded((a: Arg) => insertSnippetCommand(ctx, a)));
   reg("siliconizeStudio.tryIt", guarded((a: Arg) => tryItCommand(ctx, (f, t) => views.loadedPort(f, t), a)));
@@ -127,7 +134,7 @@ export function activate(context: vscode.ExtensionContext): StudioApi {
     sidebar,
     verilog,
     { dispose: () => client.stop() },
-    vscode.languages.registerCodeLensProvider({ language: "python", scheme: "file" }, new SiliconizeCodeLensProvider(ctx)),
+    vscode.languages.registerCodeLensProvider({ language: "python", scheme: "file" }, lenses),
     vscode.languages.registerHoverProvider({ language: "python", scheme: "file" }, new SiliconizeHoverProvider(ctx)),
     // Compile is on demand only: an edit just marks results stale.
     vscode.workspace.onDidChangeTextDocument((e) => {

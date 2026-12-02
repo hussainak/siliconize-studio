@@ -78,6 +78,15 @@ export function hardwareFunctions(text: string): FunctionDef[] {
   });
 }
 
+/**
+ * The top-level functions that are not hardware yet but could become it: they have at least one parameter, and
+ * `hardwareFunctions` does not list them. They get one lens, "Enable for FPGA", which writes the types into the source.
+ */
+export function enableableFunctions(text: string): FunctionDef[] {
+  const ready = new Set(hardwareFunctions(text).map((f) => f.line));
+  return findFunctions(text).filter((fn) => !ready.has(fn.line) && parseSignature(text, fn.line).length > 0);
+}
+
 /** The def's text from its line to the end of its parameter list (`open`, `close`: the parentheses). */
 function defText(text: string, defLine: number): { s: string; open: number; close: number } {
   const lines = text.split(/\r?\n/);
@@ -196,7 +205,18 @@ export const LENS_COMMANDS = {
   view: "siliconizeStudio.viewHardware",
   verilog: "siliconizeStudio.openVerilog",
   prepare: "siliconizeStudio.prepareForFpga",
+  enable: "siliconizeStudio.enableForFpga",
 } as const;
+
+/** The one lens of a function that is not hardware yet. */
+export function enableLensFor(fn: FunctionDef): LensSpec {
+  return {
+    line: fn.line,
+    title: "Enable for FPGA",
+    command: LENS_COMMANDS.enable,
+    tooltip: "Add hardware type annotations to this function. You see them first and can cancel.",
+  };
+}
 
 /** Compile | Simulate | View hardware | View Verilog | Prepare for FPGA | summary. Nothing here loads a board. */
 export function lensesFor(fn: FunctionDef, summaryText?: string): LensSpec[] {

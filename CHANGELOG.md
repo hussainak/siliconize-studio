@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.2.0
+
+* **Enable for FPGA**: a CodeLens above every function that is not hardware yet and has parameters (unannotated, or
+  plain `int` / `float` / `list`). Studio asks the service for the types, shows the signature with the evidence for each
+  type (range asserts, the program's own calls, or a range you type; floats get a Float32 / Float16 / BFloat16 /
+  Float64 pick), and on **Add annotations** writes the annotations, the return type and the `from siliconize import`
+  line as one undoable edit. The function then gets Compile, Simulate, View hardware, View Verilog and Prepare for
+  FPGA, and the sidebar lists it. A function that cannot become hardware (`input()`, `print`, strings, `try`) is
+  explained and not changed. The program is run for its calls with no input and a 10 second limit.
+* Needs siliconize with the `infer_signature` service method (protocol 1, one method added); an older environment
+  gets a message with **Upgrade siliconize**.
+
 ## 0.1.6
 
 * Documentation: how to have the FPGA compute the calls of your own program (`@siliconize.hardware`, then Prepare for

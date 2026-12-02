@@ -114,10 +114,32 @@ def gcd(a: UInt[8], b: UInt[8]) -> UInt[8]:
 **CodeLens.** Above every function that can become hardware: `Compile | Simulate | View hardware | View Verilog |
 Prepare for FPGA`. A function qualifies when a hardware type is in its annotations (`UInt`, `SInt`, fixed point,
 floats such as `Float32`, `Array`, pins, NumPy types, or an alias of one defined in the file), or when every parameter
-and the return are plain `int` / `bool`. Helpers and computer-side code such as `main()` get no lenses. After a
-compile, a summary joins them: size, latency in clock cycles, and whether the design meets the clock of the
-selected board. Hover over a line to see what the compiler proved about it: the hardware operation, its type
-and bit width, the range of values it can take, and its delay.
+and the return are plain `int` / `bool`. After a compile, a summary joins them: size, latency in clock cycles, and
+whether the design meets the clock of the selected board. Hover over a line to see what the compiler proved about it:
+the hardware operation, its type and bit width, the range of values it can take, and its delay.
+
+**Enable for FPGA.** A function that is not hardware yet but has parameters (no types, or plain `int`, `float`,
+`list`) gets one lens, **Enable for FPGA**. A function without parameters, such as `main()`, gets none. Click it and
+Studio works out the types the same way the compiler does, in this order: the range asserts at the top of the function
+(proven), then the calls your own program makes (it is run in the background with no keyboard input, its output
+thrown away and stopped after 10 seconds, so an interactive program cannot hang it), and otherwise it asks you for
+the range of the values (`0..255`, `-100..100`) or a type (`Float32`).
+
+* Floats seen in the calls become `Float32` by default; a pick offers Float32, Float16, BFloat16 and Float64. The
+  hardware then rounds every operation in that format, unlike Python's 64-bit double, and the dialog says so.
+* A list of the same length in every call becomes `Array[T, n]`; lists of different lengths are refused with the
+  reason.
+* A function that cannot become hardware at all (it calls `input()` or `print`, uses strings or a `try`) is not
+  changed: Studio shows the compiler's reason and the line.
+
+Before anything is written a dialog shows the signature, for example `def add(a: UInt[8], b: UInt[8]) -> UInt[9]:`,
+with the evidence for each type ("assert at line 2", "3 observed calls, values 0..200", "range 0..255 given by
+you"). **Add annotations** writes the types, the return type and the `from siliconize import ...` line (added to an
+existing siliconize import if there is one) in one edit, so one Ctrl+Z undoes all of it; the rest of your file is not
+reformatted. **Cancel** changes nothing. The function then has the lenses above, and the sidebar lists it. Types
+taken from observed calls are a guess from that run of your program: an input outside those ranges does not fit
+the ports, so check them. It needs a siliconize that has this feature; with an older one Studio offers **Upgrade
+siliconize**.
 
 ![CodeLens above the gcd function with the summary 79 LUT, 0 DSP, 2 to 65538 cycles, 12 MHz met; a hover shows that the subtraction is a 9-bit signed value between -255 and 255](https://raw.githubusercontent.com/hussainak/siliconize-studio/main/images/python-codelens.png)
 

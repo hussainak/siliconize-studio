@@ -7,7 +7,9 @@ import { FpgaSession } from "../../src/fpgaSession";
 import { buildTree, doctorSummary } from "../../src/sidebarModel";
 import { ConfirmationState, MementoLike } from "../../src/confirm";
 import { formatSummary } from "../../src/format";
-import { LENS_COMMANDS, findFunctions, functionAtLine, hardwareFunctions, lensesFor, parseSignature, returnAnnotation } from "../../src/lensModel";
+import { LENS_COMMANDS, enableLensFor, enableableFunctions, findFunctions, functionAtLine, hardwareFunctions, lensesFor, parseSignature, returnAnnotation } from "../../src/lensModel";
+import { confirmation, floatParams, openQuestions, parseAnswer, refusalText, validateAnswer } from "../../src/enableModel";
+import { InferSignatureResult } from "../../src/protocol";
 import { parseSourceMap, sameFile } from "../../src/sourceMap";
 import { buildSnippet } from "../../src/snippetText";
 import { renderDoctor } from "../../src/doctorPanel.render";
@@ -129,10 +131,68 @@ describe("CodeLens model", () => {
     assert.strictEqual(returnAnnotation("def f(a) -> tuple[UInt[8], UInt[8]]:  # two results\n", 0), "tuple[UInt[8], UInt[8]]");
   });
 
+  it("offers Enable for FPGA on the functions with parameters that are not hardware yet", () => {
+    const names = (t: string) => enableableFunctions(t).map((f) => f.name);
+    const text = [
+      "from siliconize import UInt",
+      "def ready(a: UInt[8], b: UInt[8]) -> UInt[9]:\n    return a + b",
+      "def add(a, b):\n    return a + b",
+      "def half(a: int, b: float):\n    return a",
+      "def plain(a: int, b: int) -> int:\n    return a",
+      "def main():\n    pass",
+      "def _private(x):\n    pass",
+      "def many(\n    a,\n    b,\n):\n    pass",
+    ].join("\n\n");
+    assert.deepStrictEqual(names(text), ["add", "half", "many"], "no lens on hardware functions, on functions without parameters or on helpers");
+    const fixed = text.replace("def add(a, b):", "def add(a: UInt[8], b: UInt[8]) -> UInt[9]:");
+    assert.deepStrictEqual(hardwareFunctions(fixed).map((f) => f.name), ["ready", "add", "plain"]);
+    assert.ok(!names(fixed).includes("add"), "once annotated it is a hardware function and loses this lens");
+    assert.deepStrictEqual(enableLensFor({ name: "add", line: 3 }), {
+      line: 3, title: "Enable for FPGA", command: "siliconizeStudio.enableForFpga", tooltip: enableLensFor({ name: "add", line: 3 }).tooltip,
+    });
+  });
+
+  it("reads the answer to a question about a range or a type", () => {
+    assert.deepStrictEqual(parseAnswer("0..255"), { range: [0, 255] });
+    assert.deepStrictEqual(parseAnswer(" -100 .. 100 "), { range: [-100, 100] });
+    assert.deepStrictEqual(parseAnswer("3, 9"), { range: [3, 9] });
+    assert.deepStrictEqual(parseAnswer("-5 to 5"), { range: [-5, 5] });
+    for (const t of ["Float32", "UInt[8]", "SInt[ 16 ]", "bool", "BFloat16", "Array[SInt[8], 4]"]) {
+      assert.strictEqual(parseAnswer(t), t);
+      assert.strictEqual(validateAnswer(t), undefined);
+    }
+    for (const bad of ["", "9..1", "abc", "UInt[x]", "os.system('x')", "1..", "1.5..3"]) {
+      assert.strictEqual(parseAnswer(bad), undefined, bad);
+      assert.match(validateAnswer(bad) ?? "", /range of values/);
+    }
+  });
+
+  it("describes what will be written, with the evidence of every type", () => {
+    const r: InferSignatureResult = {
+      ok: true, function: "axpy", line: 1, complete: true, signature: "def axpy(a: Float32, n: UInt[8]) -> Float32:", imports: ["Float32", "UInt"], edits: [],
+      params: [
+        { name: "a", annotation: null, type: "Float32", evidence: "2 observed calls, values 0.5..2", source: "observed", formats: ["Float32", "Float16"], needsInput: false },
+        { name: "n", annotation: null, type: "UInt[8]", evidence: "assert at line 2", source: "assert", formats: null, needsInput: false },
+      ],
+      return: { type: "Float32", evidence: "a float result", source: "inferred", needsInput: false },
+    };
+    const c = confirmation(r);
+    assert.strictEqual(c.message, "Add hardware annotations to axpy()?");
+    assert.ok(c.detail.startsWith("def axpy(a: Float32, n: UInt[8]) -> Float32:\n\na: Float32  (2 observed calls, values 0.5..2)\nn: UInt[8]  (assert at line 2)\nreturn: Float32  (a float result)"), c.detail);
+    assert.match(c.detail, /a guess from this run of your program/);
+    assert.match(c.detail, /Python rounds in a 64-bit double/);
+    assert.match(c.detail, /Adds: from siliconize import Float32, UInt$/);
+    assert.deepStrictEqual(floatParams(r).map((p) => p.name), ["a"]);
+    assert.deepStrictEqual(openQuestions(r), []);
+    const open = { ...r, params: [{ ...r.params![1], needsInput: true, type: null }], return: { ...r.return!, needsInput: true } };
+    assert.deepStrictEqual(openQuestions(open), ["n", "return"]);
+    assert.strictEqual(refusalText({ ok: false, function: "ask", line: 7, reason: "Try statements are not supported" }), "ask() cannot become hardware (line 7): Try statements are not supported");
+  });
+
   it("never offers a direct load from a lens", () => {
     const [fn] = findFunctions("def mac(a):\n    pass\n");
     const cmds = lensesFor(fn, "x").map((l) => l.command);
-    assert.deepStrictEqual(Object.values(LENS_COMMANDS).sort(), [...new Set(cmds)].sort());
+    assert.deepStrictEqual(Object.values(LENS_COMMANDS).sort(), [...new Set([...cmds, enableLensFor(fn).command])].sort());
     for (const c of cmds) {
       assert.ok(!/load|flash|runOnFpga|runBoard/i.test(c), c);
     }
@@ -331,8 +391,8 @@ describe("what the extension contributes", () => {
   const pkg = JSON.parse(fs.readFileSync(path.resolve(__dirname, "../../../package.json"), "utf8"));
   const c = pkg.contributes;
 
-  it("is version 0.1.6 with an activity bar container, its icon and the Hardware tree view", () => {
-    assert.strictEqual(pkg.version, "0.1.6");
+  it("is version 0.2.0 with an activity bar container, its icon and the Hardware tree view", () => {
+    assert.strictEqual(pkg.version, "0.2.0");
     const container = c.viewsContainers.activitybar[0];
     assert.strictEqual(container.id, "siliconize");
     const icon = fs.readFileSync(path.resolve(__dirname, "../../..", container.icon), "utf8");

@@ -485,6 +485,56 @@ export interface TryCallResult extends Answer {
   link?: LinkStats | null;
 }
 
+/** What the caller decided for a parameter (or "return"): a type text, an integer range, or a float format. */
+export type InferAnswer = string | { range: [number, number] } | { format: string };
+export interface InferSignatureParams {
+  file: string;
+  function: string;
+  /** The editor buffer. */
+  text?: string;
+  version?: number;
+  given?: Record<string, InferAnswer>;
+}
+export interface InferParam {
+  name: string;
+  /** The annotation the source has now. */
+  annotation: string | null;
+  /** The proposed annotation, or null while there is no answer. */
+  type: string | null;
+  evidence: string;
+  source: "annotation" | "given" | "assert" | "observed" | "none";
+  /** The float formats to choose from, when the type involves one. */
+  formats: string[] | null;
+  needsInput: boolean;
+}
+export interface InferReturn {
+  type: string | null;
+  evidence: string;
+  source: "annotation" | "given" | "inferred" | "none";
+  needsInput: boolean;
+}
+export interface TextEditJson {
+  range: { start: { line: number; character: number }; end: { line: number; character: number } };
+  newText: string;
+}
+/** `ok: false`: the function cannot become hardware (`reason`, at `line`, 1-based). */
+export interface InferSignatureResult {
+  ok: boolean;
+  function: string;
+  line: number;
+  version?: number;
+  reason?: string;
+  params?: InferParam[];
+  return?: InferReturn;
+  /** False while a parameter or the return type needs an answer (`needsInput`); there are no edits then. */
+  complete?: boolean;
+  signature?: string | null;
+  /** The names the edits add to the `from siliconize import` line. */
+  imports?: string[];
+  edits?: TextEditJson[];
+  observed?: { calls: number; ended: "finished" | "timeout" } | null;
+}
+
 export interface ImportModelParams {
   path: string;
   /** Example inputs (.npy or .csv): they decide the integer scales. */
@@ -528,6 +578,7 @@ export interface MethodMap {
   boards: [undefined, BoardInfo[]];
   run_board: [RunBoardParams, RunBoardResult];
   try_call: [TryCallParams, TryCallResult];
+  infer_signature: [InferSignatureParams, InferSignatureResult];
   import_model: [ImportModelParams, ImportModelResult];
   doctor: [undefined, DoctorResult];
 }
