@@ -111,7 +111,10 @@ def gcd(a: UInt[8], b: UInt[8]) -> UInt[8]:
     return a
 ```
 
-**CodeLens.** Above every top-level function: `Compile | Simulate | View hardware | Prepare for FPGA`. After a
+**CodeLens.** Above every function that can become hardware: `Compile | Simulate | View hardware | View Verilog |
+Prepare for FPGA`. A function qualifies when a hardware type is in its annotations (`UInt`, `SInt`, fixed point,
+floats such as `Float32`, `Array`, pins, NumPy types, or an alias of one defined in the file), or when every parameter
+and the return are plain `int` / `bool`. Helpers and computer-side code such as `main()` get no lenses. After a
 compile, a summary joins them: size, latency in clock cycles, and whether the design meets the clock of the
 selected board. Hover over a line to see what the compiler proved about it: the hardware operation, its type
 and bit width, the range of values it can take, and its delay.
@@ -139,6 +142,34 @@ it can also call the FPGA.
 ![The Try it panel: inputs a and b, a Call button, a Random batch button, and the result 1000 of 1000 calls matched the Python model](https://raw.githubusercontent.com/hussainak/siliconize-studio/main/images/python-tryit.png)
 
 **Prepare for FPGA** then works exactly as for a model: build, verify, hardware view, **Load onto FPGA**.
+
+### Use the FPGA from your own program
+
+The lenses build, verify and load a design; they do not change what happens when your script runs. A plain call
+`add(a, b)` in your program still runs on your computer. To have the board compute it, decorate the function:
+
+```python
+import siliconize
+from siliconize import UInt
+
+
+@siliconize.hardware(board="<your-board>")
+def add(a: UInt[8], b: UInt[8]) -> UInt[9]:
+    return a + b
+
+
+if __name__ == "__main__":
+    print(add(200, 100))           # 300, computed on the FPGA
+```
+
+1. Connect the board and click **Prepare for FPGA** above `add`, then **Load onto FPGA** in the hardware view.
+2. Run the program with a Python that has `siliconize` installed, for example the extension's private environment
+   (see [Requirements](#requirements)).
+
+Every call of `add` now goes over USB to the board, and its result comes back to Python. If the board is not
+connected or holds another design, the call runs in Python instead and one line on stderr says why. The design is
+loaded into the FPGA's RAM, so it is gone after the board loses power; load it again from the hardware view. More in
+[Getting started](https://github.com/hussainak/siliconize/blob/main/docs/GETTING_STARTED.md#the-siliconizehardware-decorator).
 
 ## The hardware view
 
@@ -189,6 +220,15 @@ virtual environment in its own storage and to install the `siliconize` package i
 commands first and runs nothing until you agree. Your own Python environments are not touched, and nothing
 needs administrator rights.
 
+**Where the environment is.** In the extension's storage folder, unless that folder's path contains a space (on
+macOS it always does: `~/Library/Application Support/...`); then in `~/.siliconize-studio/venv`, because the
+Verilator simulator cannot run from a path with a space. To run your own programs with it, or to let Pylance find
+`siliconize` (no squiggle under the import), choose its Python with *Python: Select Interpreter*:
+`~/.siliconize-studio/venv/bin/python` on macOS, `~/.config/Code/User/globalStorage/hussainak.siliconize-studio/venv/bin/python`
+on Linux, `%APPDATA%\Code\User\globalStorage\hussainak.siliconize-studio\venv\Scripts\python.exe` on Windows
+(`~/.siliconize-studio/venv` instead wherever that path would contain a space). Installing `siliconize` into your own
+environment with `pip install siliconize` works as well.
+
 **Optional tools.** *Siliconize: Toolchain check (doctor)* lists every feature, whether it is ready, and what
 it needs. The open-source tools (a simulator, synthesis, place and route, board loaders) are installed into
 the private environment with one click from that panel.
@@ -197,7 +237,9 @@ the private environment with one click from that panel.
 
 **Vendor tools.** The tools of the FPGA vendors are used when they are already installed and on your `PATH`.
 They are needed only for the devices that have no open-source flow, they cannot be installed from the
-extension, and the extension works without them.
+extension, and the extension works without them. Some only run on certain systems: Xilinx ISE 14.7 (Spartan-6
+and older devices) has Linux and Windows versions only; on macOS it can run from a Docker image named by the
+`ISE_IMAGE` environment variable.
 
 ## Commands
 

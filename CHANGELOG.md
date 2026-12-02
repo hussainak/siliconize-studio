@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.1.6
+
+* Documentation: how to have the FPGA compute the calls of your own program (`@siliconize.hardware`, then Prepare for
+  FPGA and Load onto FPGA), where the private Python environment is on each system and how to select it as the
+  interpreter (so Pylance finds `siliconize`), the current CodeLens entries and which functions get them, and that
+  Xilinx ISE has no macOS version.
+
 ## 0.1.5
 
 * **Fixed: Simulate failed on macOS** with `Can't exec ".../Library/Application": No such file or directory`. VS Code

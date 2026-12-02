@@ -2,7 +2,7 @@
   "name": "siliconize-studio",
   "displayName": "Siliconize Studio",
   "description": "Put trained ML models and Python functions on an FPGA: convert, check the hardware against the Python, see it as a schematic, and load it onto a board.",
-  "version": "0.1.5",
+  "version": "0.1.6",
   "publisher": "hussainak",
   "icon": "images/icon.png",
   "galleryBanner": {
