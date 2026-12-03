@@ -4,7 +4,7 @@
 import * as vscode from "vscode";
 import { Ctx, cfg } from "./ctx";
 import { formatSummary } from "./format";
-import { enableableFunctions, enableLensFor, hardwareFunctions, lensesFor, LensSpec } from "./lensModel";
+import { enableableFunctions, enableLensFor, hardwareFunctions, lensesFor, lensLine, LensSpec, runLens } from "./lensModel";
 
 export class SiliconizeCodeLensProvider implements vscode.CodeLensProvider {
   private readonly emitter = new vscode.EventEmitter<void>();
@@ -33,14 +33,18 @@ export class SiliconizeCodeLensProvider implements vscode.CodeLensProvider {
     for (const fn of enableableFunctions(text)) {
       specs.push({ ...enableLensFor(fn), name: fn.name });
     }
-    return specs.map(
-      (l) =>
-        new vscode.CodeLens(new vscode.Range(l.line, 0, l.line, 0), {
+    const run = runLens(text);
+    if (run) {
+      specs.unshift({ ...run, name: "" });
+    }
+    return specs.map((l) => {
+      const line = l.name ? lensLine(text, l.line) : l.line;
+      return new vscode.CodeLens(new vscode.Range(line, 0, line, 0), {
           title: l.title,
           command: l.command,
           tooltip: l.tooltip,
-          arguments: [{ uri: doc.uri.toString(), name: l.name }],
-        }),
-    );
+        arguments: [{ uri: doc.uri.toString(), name: l.name }],
+      });
+    });
   }
 }

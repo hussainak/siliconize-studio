@@ -65,7 +65,7 @@ async function answering<T>(
     }
     return undefined;
   };
-  win.showWarningMessage = async (message: string) => (log.warnings.push(message), undefined);
+  win.showWarningMessage = async (message: string, o?: { detail?: string }) => (log.warnings.push(o?.detail ? `${message}\n${o.detail}` : message), undefined);
   try {
     const result = await run();
     return { result, ...log };
@@ -79,7 +79,7 @@ async function answering<T>(
 
 async function lenses(doc: vscode.TextDocument): Promise<Array<[number, string]>> {
   const l = (await vscode.commands.executeCommand<vscode.CodeLens[]>("vscode.executeCodeLensProvider", doc.uri)) ?? [];
-  return l.map((x) => [x.range.start.line, x.command?.title ?? ""]);
+  return l.map((x): [number, string] => [x.range.start.line, x.command?.title ?? ""]).filter(([, t]) => t !== "Run on FPGA");   // (the Run lens is tested in extension.test.ts)
 }
 
 async function open(name: string, text: string): Promise<vscode.TextDocument> {
@@ -102,7 +102,7 @@ describe("Enable for FPGA with the real service", function () {
 
   it("the interactive program: a lens on the functions with parameters, asking for the ranges, one undoable edit, then the normal lenses", async () => {
     const doc = await open("interactive.py", INTERACTIVE);
-    assert.deepStrictEqual(await lenses(doc), [[0, "Enable for FPGA"], [4, "Enable for FPGA"]], "main() has no parameters: no lens");
+    assert.deepStrictEqual(await lenses(doc), [[0, "Enable for FPGA"], [4, "Enable for FPGA"], [15, "Enable for FPGA"]], "main() has no parameters: it still gets the lens");
 
     // The program is run with no input: add() is never called, so Studio asks for the ranges of a and b.
     const a = await answering({ input: ["0..255", "0..255"], confirm: undefined }, () => enable(doc, "add"));
@@ -111,33 +111,33 @@ describe("Enable for FPGA with the real service", function () {
     assert.strictEqual(a.confirms.length, 1);
     assert.strictEqual(a.confirms[0].message, "Add hardware annotations to add()?");
     assert.ok(a.confirms[0].detail!.startsWith("def add(a: UInt[8], b: UInt[8]) -> UInt[9]:\n\na: UInt[8]  (range 0..255 given by you)\nb: UInt[8]  (range 0..255 given by you)\nreturn: UInt[9]"), a.confirms[0].detail);
-    assert.match(a.confirms[0].detail!, /Adds: from siliconize import UInt$/);
+    assert.match(a.confirms[0].detail!, /Adds: from siliconize import UInt\n\nThis adds type annotations and the @siliconize.hardware decorator.*Run on FPGA/);
     assert.strictEqual(doc.getText(), INTERACTIVE, "Cancel edits nothing");
     assert.strictEqual(doc.isDirty, false);
 
     const b = await answering({ input: ["0..255", "0..255"], confirm: "Add annotations" }, () => enable(doc, "add"));
     assert.strictEqual(b.confirms.length, 1);
     assert.ok(
-      doc.getText().startsWith("from siliconize import UInt\n\n\ndef add(a: UInt[8], b: UInt[8]) -> UInt[9]:\n    return a + b\n"),
+      doc.getText().startsWith("import siliconize\nfrom siliconize import UInt\n\n\n@siliconize.hardware\ndef add(a: UInt[8], b: UInt[8]) -> UInt[9]:\n    return a + b\n"),
       doc.getText().slice(0, 200),
     );
     assert.strictEqual(doc.getText().slice(doc.getText().indexOf("def read_number")), INTERACTIVE.slice(INTERACTIVE.indexOf("def read_number")), "the rest of the file is untouched");
     const titles = await lenses(doc);
-    assert.deepStrictEqual(titles.filter(([l]) => l === 3).map(([, t]) => t), FIVE, JSON.stringify(titles));
-    assert.deepStrictEqual(titles.filter(([, t]) => t === "Enable for FPGA").length, 1, "read_number keeps its lens");
+    assert.deepStrictEqual(titles.filter(([l]) => l === 4).map(([, t]) => t), FIVE, JSON.stringify(titles));
+    assert.deepStrictEqual(titles.filter(([, t]) => t === "Enable for FPGA").length, 2, "read_number and main keep their lens");
 
     await vscode.commands.executeCommand("undo");          // one WorkspaceEdit: one undo step
     assert.strictEqual(doc.getText(), INTERACTIVE);
-    assert.deepStrictEqual((await lenses(doc)).map(([, t]) => t), ["Enable for FPGA", "Enable for FPGA"]);
+    assert.deepStrictEqual((await lenses(doc)).map(([, t]) => t), ["Enable for FPGA", "Enable for FPGA", "Enable for FPGA"]);
   });
 
-  it("read_number reads input and uses try: the service says why, and nothing is edited", async () => {
+  it("read_number reads input: the service says why, and nothing is edited", async () => {
     const doc = await open("interactive2.py", INTERACTIVE);
     const r = await answering({}, () => enable(doc, "read_number"));
     assert.strictEqual(r.prompts.length, 0);
     assert.strictEqual(r.confirms.length, 0);
     assert.strictEqual(r.warnings.length, 1);
-    assert.match(r.warnings[0], /^read_number\(\) cannot become hardware \(line 7\): .*Try statements are not supported/);
+    assert.match(r.warnings[0], /^read_number\(\) can't run on the FPGA\ninput\(\) reads the keyboard; hardware has no keyboard, screen or files, and cannot do that \(line 8\)\n\nA function can run on the FPGA when:\n- /);
     assert.strictEqual(doc.getText(), INTERACTIVE);
   });
 
@@ -147,7 +147,7 @@ describe("Enable for FPGA with the real service", function () {
     assert.strictEqual(r.prompts.length, 0);
     assert.match(r.confirms[0].detail!, /a: UInt\[8\]  \(2 observed calls, values 3\.\.200\)\nb: SInt\[4\]  \(2 observed calls, values -5\.\.7\)\nreturn: SInt\[11\]/);
     assert.match(r.confirms[0].detail!, /a guess from this run of your program/);
-    assert.ok(doc.getText().startsWith("from siliconize import SInt, UInt\n\n\ndef scale(a: UInt[8], b: SInt[4]) -> SInt[11]:\n"), doc.getText());
+    assert.ok(doc.getText().startsWith("import siliconize\nfrom siliconize import SInt, UInt\n\n\n@siliconize.hardware\ndef scale(a: UInt[8], b: SInt[4]) -> SInt[11]:\n"), doc.getText());
     assert.deepStrictEqual((await lenses(doc)).map(([, t]) => t), FIVE);
   });
 
@@ -157,14 +157,23 @@ describe("Enable for FPGA with the real service", function () {
     assert.deepStrictEqual(r.picks, ["Float format for a, x, y: Float32,Float16,BFloat16,Float64"]);
     assert.match(r.confirms[0].detail!, /def axpy\(a: Float16, x: Float16, y: Float16\) -> Float16:/);
     assert.match(r.confirms[0].detail!, /Python rounds in a 64-bit double/);
-    assert.ok(doc.getText().startsWith("from siliconize import Float16\n\n\ndef axpy(a: Float16, x: Float16, y: Float16) -> Float16:\n"), doc.getText());
+    assert.ok(doc.getText().startsWith("import siliconize\nfrom siliconize import Float16\n\n\n@siliconize.hardware\ndef axpy(a: Float16, x: Float16, y: Float16) -> Float16:\n"), doc.getText());
   });
 
   it("an existing siliconize import is extended, not duplicated", async () => {
     const doc = await open("merge.py", "from siliconize import SInt\n\n\ndef f(a, b):\n    return a - b\n\n\nif __name__ == '__main__':\n    f(1, 2)\n    f(20, 3)\n");
     await answering({ confirm: "Add annotations" }, () => enable(doc, "f"));
-    assert.ok(doc.getText().startsWith("from siliconize import SInt, UInt\n\n\ndef f(a: UInt[5], b: UInt[2]) -> SInt[6]:\n"), doc.getText());
+    assert.ok(doc.getText().startsWith("from siliconize import SInt, UInt\nimport siliconize\n\n\n@siliconize.hardware\ndef f(a: UInt[5], b: UInt[2]) -> SInt[6]:\n"), doc.getText());
     assert.strictEqual(doc.getText().split("from siliconize").length, 2);
+  });
+
+  it("gcd: the guarded divisor asks for the ranges, then the loop's result range, and the edit is made", async () => {
+    const src = "def gcd(a, b):\n    while b != 0:\n        a, b = b, a % b\n    return a\n";
+    const doc = await open("gcd.py", src);
+    const r = await answering({ input: ["0..255", "0..255", "0..255"], confirm: "Add annotations" }, () => enable(doc, "gcd"));
+    assert.strictEqual(r.prompts.length, 3, JSON.stringify(r.prompts));
+    assert.match(r.prompts[2], /result type/);
+    assert.ok(doc.getText().includes("@siliconize.hardware\ndef gcd(a: UInt[8], b: UInt[8]) -> UInt[8]:\n"), doc.getText());
   });
 
   it("a cancelled question edits nothing", async () => {

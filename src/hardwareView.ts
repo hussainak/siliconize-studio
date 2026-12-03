@@ -447,7 +447,7 @@ export class HardwareViews {
   }
 }
 
-const lastPortKey = (board: string): string => `siliconizeStudio.lastPort.${board}`;
+export const lastPortKey = (board: string): string => `siliconizeStudio.lastPort.${board}`;
 
 export async function prepareCommand(views: HardwareViews, arg?: { uri?: string; name?: string }): Promise<void> {
   const t = await resolveTarget(arg);

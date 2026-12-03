@@ -15,6 +15,8 @@ What you get:
 
 * **Models to hardware.** Right-click an `.onnx`, `.tflite`, `.keras`, `.h5` or `.pt2` file and get an integer
   (int8) hardware version of it, with a report of how much accuracy the conversion cost.
+* **Run your whole program with the FPGA.** Mark functions with **Enable for FPGA**, press **Run on FPGA**:
+  your program runs as usual and those functions run on the board.
 * **Python to hardware.** `Compile | Simulate | View hardware | Prepare for FPGA` above every function,
   errors at the line that caused them, and the generated Verilog beside your source.
 * **Checked, not assumed.** Every design is run against the Python it came from: as a compiler model, as RTL
@@ -90,6 +92,72 @@ Two kinds of file are refused on purpose. Pickle files (`.pkl`, `.joblib`, and s
 LightGBM models saved that way) are refused because opening a pickle can run arbitrary code. A `.safetensors`
 file is refused because it holds only weights, not the model that uses them.
 
+## Run your program with the FPGA
+
+Write an ordinary Python program, mark the functions that should run on the board, and press Run. The rest of the
+program (input, printing, loops, files) stays plain Python; each call of a marked function goes to the FPGA and its
+result comes back.
+
+**1. Enable for FPGA.** Every top-level function has an **Enable for FPGA** lens. No types are needed yet.
+
+![A calculator program: Enable for FPGA above add, gcd, read_numbers and main, and Run on FPGA at the top of the file](https://raw.githubusercontent.com/hussainak/siliconize-studio/main/images/enable-lens.png)
+
+Click it above `add`. Studio looks for the range of each parameter in your asserts and in the calls your program
+makes; when nothing tells it, it asks.
+
+![An input box: Nothing tells the range of 'a'. Range of its values, e.g. 0..255](https://raw.githubusercontent.com/hussainak/siliconize-studio/main/images/enable-question.png)
+
+It then shows exactly what it will write: the types it worked out, why, and the `@siliconize.hardware` decorator.
+**Add annotations** makes the edit (one Ctrl+Z undoes it), and the function gets the hardware lenses: Compile,
+Simulate, View hardware, View Verilog, Prepare for FPGA.
+
+![The confirmation: def add(a: UInt[8], b: UInt[8]) -> UInt[9], with the evidence for each type](https://raw.githubusercontent.com/hussainak/siliconize-studio/main/images/enable-confirm.png)
+
+A function that cannot run on an FPGA gets the reason and what a hardware function must be like, instead of an edit:
+
+![main() can't run on the FPGA: it has no parameters; then the list of what a function needs](https://raw.githubusercontent.com/hussainak/siliconize-studio/main/images/enable-refusal.png)
+
+**2. Run on FPGA.** Select your board in the status bar, then press **Run on FPGA**: the run button in the editor
+title bar, or the lens at the top of the file. The first time for a board you confirm once.
+
+![Run calculator.py on the board? Its hardware functions are built, verified and loaded into the board's RAM, never its flash](https://raw.githubusercontent.com/hussainak/siliconize-studio/main/images/run-confirm.png)
+
+Your program starts in a terminal. At the first call of a hardware function, all of the program's hardware
+functions are compiled together into one design, checked against your Python, built and loaded into the FPGA. From
+then on every call goes to the board, while your program reads the keyboard and prints as usual:
+
+![The terminal: compiling add, gcd; verified; building; loading into the RAM of the FPGA; on the FPGA: add, gcd; then 12 + 18 = 30, gcd(12, 18) = 6 and more answers from the board](https://raw.githubusercontent.com/hussainak/siliconize-studio/main/images/run-terminal.png)
+
+The build is cached, so the next run of an unchanged program starts in a second. If the board already holds the
+design, nothing is loaded again.
+
+* **The tools a board needs** (the serial link, its loader, the open-source build tools for Lattice and Gowin boards)
+  are installed into the private environment the first time you run on that board, after you confirm the exact pip
+  command.
+* **A bitstream built elsewhere?** **Run on FPGA with a bitstream...** (in the menu next to the run button) loads a
+  bitstream file instead of building one, so a computer without the board's vendor tools can run the program. The
+  board must then report this program's design, so a file for a different program is refused, not used. Boards whose
+  bitstreams need a vendor tool (Xilinx ISE for Spartan-6, for example) offer this option when the tool is missing.
+* **No board?** **Run with simulated board** (in the menu next to the run button) runs the same flow against a
+  simulation of the board, so you can try everything without hardware.
+* **Board not connected or a tool missing?** The program still runs: the functions run as plain Python and the terminal
+  says why, once.
+* **Hardware disagrees with Python?** The program stops with the mismatch. Hardware that gives a different answer is
+  never used silently.
+* **Outside VS Code** it is the same command: `python -m siliconize run --board <board> program.py`.
+
+### What makes a function FPGA-ready
+
+* It takes parameters and returns a result: each call sends the arguments to the board and gets the result back.
+* Parameters and result are numbers: integers (`UInt[8]`, `SInt[16]`), `bool`, floats (`Float32`), fixed point, or
+  fixed-size lists of them.
+* No text, dictionaries, objects, `input()`, `print()`, files, time or random: it only computes from its arguments.
+* Loops are bounded (`range`) or driven by the numbers (`while b != 0`); sizes are fixed when compiled.
+* It may call other functions like it, but not itself.
+
+Keep the reading, printing and other program logic in ordinary functions that call the hardware ones, as `main()`
+does above.
+
 ## From a Python function
 
 The same flow works for hardware you write yourself. A function with typed arguments is a design:
@@ -118,23 +186,23 @@ and the return are plain `int` / `bool`. After a compile, a summary joins them: 
 whether the design meets the clock of the selected board. Hover over a line to see what the compiler proved about it:
 the hardware operation, its type and bit width, the range of values it can take, and its delay.
 
-**Enable for FPGA.** A function that is not hardware yet but has parameters (no types, or plain `int`, `float`,
-`list`) gets one lens, **Enable for FPGA**. A function without parameters, such as `main()`, gets none. Click it and
-Studio works out the types the same way the compiler does, in this order: the range asserts at the top of the function
+**Enable for FPGA** (see [Run your program with the FPGA](#run-your-program-with-the-fpga)). Every top-level function
+that is not hardware yet gets this lens. Click it and Studio works out the types the same way the compiler does, in this order: the range asserts at the top of the function
 (proven), then the calls your own program makes (it is run in the background with no keyboard input, its output
 thrown away and stopped after 10 seconds, so an interactive program cannot hang it), and otherwise it asks you for
-the range of the values (`0..255`, `-100..100`) or a type (`Float32`).
+the range of the values (`0..255`, `-100..100`) or a type (`Float32`). When the result type of a loop cannot be
+worked out from the parameters, it asks for the result's range too.
 
 * Floats seen in the calls become `Float32` by default; a pick offers Float32, Float16, BFloat16 and Float64. The
   hardware then rounds every operation in that format, unlike Python's 64-bit double, and the dialog says so.
 * A list of the same length in every call becomes `Array[T, n]`; lists of different lengths are refused with the
   reason.
-* A function that cannot become hardware at all (it calls `input()` or `print`, uses strings or a `try`) is not
-  changed: Studio shows the compiler's reason and the line.
+* A function that cannot become hardware at all (no parameters, it calls `input()` or `print`, uses strings or a
+  `try`) is not changed: Studio shows the reason, the line and what a hardware function must be like.
 
 Before anything is written a dialog shows the signature, for example `def add(a: UInt[8], b: UInt[8]) -> UInt[9]:`,
 with the evidence for each type ("assert at line 2", "3 observed calls, values 0..200", "range 0..255 given by
-you"). **Add annotations** writes the types, the return type and the `from siliconize import ...` line (added to an
+you"). **Add annotations** writes the types, the return type, the `@siliconize.hardware` decorator and the imports (added to an
 existing siliconize import if there is one) in one edit, so one Ctrl+Z undoes all of it; the rest of your file is not
 reformatted. **Cancel** changes nothing. The function then has the lenses above, and the sidebar lists it. Types
 taken from observed calls are a guess from that run of your program: an input outside those ranges does not fit
@@ -164,34 +232,6 @@ it can also call the FPGA.
 ![The Try it panel: inputs a and b, a Call button, a Random batch button, and the result 1000 of 1000 calls matched the Python model](https://raw.githubusercontent.com/hussainak/siliconize-studio/main/images/python-tryit.png)
 
 **Prepare for FPGA** then works exactly as for a model: build, verify, hardware view, **Load onto FPGA**.
-
-### Use the FPGA from your own program
-
-The lenses build, verify and load a design; they do not change what happens when your script runs. A plain call
-`add(a, b)` in your program still runs on your computer. To have the board compute it, decorate the function:
-
-```python
-import siliconize
-from siliconize import UInt
-
-
-@siliconize.hardware(board="<your-board>")
-def add(a: UInt[8], b: UInt[8]) -> UInt[9]:
-    return a + b
-
-
-if __name__ == "__main__":
-    print(add(200, 100))           # 300, computed on the FPGA
-```
-
-1. Connect the board and click **Prepare for FPGA** above `add`, then **Load onto FPGA** in the hardware view.
-2. Run the program with a Python that has `siliconize` installed, for example the extension's private environment
-   (see [Requirements](#requirements)).
-
-Every call of `add` now goes over USB to the board, and its result comes back to Python. If the board is not
-connected or holds another design, the call runs in Python instead and one line on stderr says why. The design is
-loaded into the FPGA's RAM, so it is gone after the board loses power; load it again from the hardware view. More in
-[Getting started](https://github.com/hussainak/siliconize/blob/main/docs/GETTING_STARTED.md#the-siliconizehardware-decorator).
 
 ## The hardware view
 
@@ -275,6 +315,8 @@ All commands are in the Command Palette under **Siliconize**.
 | View hardware | Opens the hardware view (does not enable the Load button) |
 | Switch hardware view (schematic, dataflow, device) | Changes the tab of the hardware view |
 | Open generated Verilog beside the source | Shows the read-only Verilog with linked highlighting |
+| Run on FPGA | Runs the current Python file in a terminal; its hardware functions are loaded onto the selected board (RAM) |
+| Run with simulated board | The same with a simulated board |
 | Prepare for FPGA (build, verify, open the hardware view) | The only way to enable the **Load onto FPGA** button |
 | Import model | Converts a model file to a Python module and shows the report |
 | Insert call snippet | Writes Python code that calls the design (your function is never edited) |
@@ -288,8 +330,8 @@ All commands are in the Command Palette under **Siliconize**.
 | Show log | Opens the Siliconize output channel |
 | Clear diagnostics | Removes the Siliconize problems from the Problems panel |
 
-*Import model* is also in the Explorer context menu of model files. There is no command, menu entry or
-CodeLens that loads a board.
+*Import model* is also in the Explorer context menu of model files. Only **Run on FPGA** and the hardware view's
+button load a board, and neither writes flash.
 
 ## Settings
 
@@ -310,8 +352,10 @@ CodeLens that loads a board.
 
 An FPGA board is real hardware, so the extension is deliberately careful with it.
 
-* **One way to the board.** Nothing is loaded from a CodeLens, a command, a menu, a save or an import. The
-  only path is the **Load onto FPGA** button inside the hardware view.
+* **Two ways to the board, both explicit.** Nothing is loaded by a save, an import or a lens other than the ones
+  you press. The paths are the **Load onto FPGA** button inside the hardware view and **Run on FPGA**, which
+  runs your program with its hardware functions on the board (RAM only; the first run on a board asks you to
+  confirm).
 * **Verified first.** The button is enabled only after *Prepare for FPGA* has built the design and every
   verification step has passed. A step that could not run counts as not passed. Editing the source disables
   the button again.

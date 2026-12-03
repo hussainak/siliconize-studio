@@ -18,6 +18,7 @@ import { TreeNode } from "./sidebarModel";
 import { insertSnippetCommand } from "./snippet";
 import { ServiceClient } from "./serviceClient";
 import { ResultStore } from "./store";
+import { runProgramCommand } from "./runProgram";
 import { tryItCommand } from "./tryIt";
 import { VerilogView } from "./verilogView";
 
@@ -29,6 +30,8 @@ export interface StudioApi {
   hardwareView(file: string, top: string): PanelSnapshot | undefined;
   /** The tree of the Siliconize sidebar. */
   sidebarTree(): Promise<TreeNode[]>;
+  /** The private environment's Python: what Run on FPGA starts. */
+  envPython: string;
 }
 
 export function activate(context: vscode.ExtensionContext): StudioApi {
@@ -95,6 +98,10 @@ export function activate(context: vscode.ExtensionContext): StudioApi {
     lenses.refresh();
     void sidebar.refresh();
   })));
+  // "Run on FPGA": the program runs in a terminal, and its hardware functions are loaded onto the selected board (RAM).
+  reg("siliconizeStudio.runProgram", guarded((a?: vscode.Uri) => runProgramCommand(ctx, env, bar, a, "build")));
+  reg("siliconizeStudio.runProgramWithBitstream", guarded((a?: vscode.Uri) => runProgramCommand(ctx, env, bar, a, "bitstream")));
+  reg("siliconizeStudio.runProgramSimulated", guarded((a?: vscode.Uri) => runProgramCommand(ctx, env, bar, a, "sim")));
   reg("siliconizeStudio.openVerilog", guarded((a: Arg) => verilog.open(a)));
   reg("siliconizeStudio.insertSnippet", guarded((a: Arg) => insertSnippetCommand(ctx, a)));
   reg("siliconizeStudio.tryIt", guarded((a: Arg) => tryItCommand(ctx, (f, t) => views.loadedPort(f, t), a)));
@@ -149,7 +156,7 @@ export function activate(context: vscode.ExtensionContext): StudioApi {
     }),
   );
   log.appendLine(`Siliconize Studio ${context.extension.packageJSON.version} ready`);
-  return { store, hardwareView: (file, top) => views.snapshot(file, top), sidebarTree: () => sidebar.roots() };
+  return { store, hardwareView: (file, top) => views.snapshot(file, top), sidebarTree: () => sidebar.roots(), envPython: env.python };
 }
 
 export function deactivate(): void {

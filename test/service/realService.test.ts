@@ -12,7 +12,7 @@ import { execFileSync } from "child_process";
 import * as fs from "fs";
 import * as path from "path";
 import { renderDoctor } from "../../src/doctorPanel.render";
-import { confirmation, floatParams, openQuestions, refusalText } from "../../src/enableModel";
+import { confirmation, floatParams, openQuestions, refusalModal } from "../../src/enableModel";
 import { FpgaSession, LoadNotAllowedError } from "../../src/fpgaSession";
 import { formatSummary } from "../../src/format";
 import { buildImportParams } from "../../src/modelFiles";
@@ -369,7 +369,7 @@ describe("the extension's client against the real siliconize service", function 
     assert.match(confirmation(done).detail, /^def add\(a: UInt\[8\], b: UInt\[8\]\) -> UInt\[9\]:\n\na: UInt\[8\]  \(range 0\.\.255 given by you\)/);
     const refused = await ask("read_number");
     assert.ok(!refused.ok);
-    assert.match(refusalText(refused), /^read_number\(\) cannot become hardware \(line 7\): .*Try statements/);
+    assert.match(refusalModal(refused).detail, /^.*Try statements.* \(line 7\)\n\nA function can run on the FPGA when:\n- /);
     const scale = await ask("scale", undefined, "def scale(a, b):\n    return a * 3 - b\n\n\nif __name__ == '__main__':\n    scale(3, 7)\n    scale(200, -5)\n", path.join(WORK, "scale.py"));
     assert.strictEqual(scale.signature, "def scale(a: UInt[8], b: SInt[4]) -> SInt[11]:");
     const axpy = await ask("axpy", undefined, "def axpy(a, x, y):\n    return a * x + y\n\n\nif __name__ == '__main__':\n    axpy(2.0, 1.5, 0.25)\n", path.join(WORK, "axpy.py"));

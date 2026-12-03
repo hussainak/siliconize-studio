@@ -1,5 +1,25 @@
 # Changelog
 
+## 0.3.0
+
+* **Run on FPGA**: a run button in the editor title bar and a lens at the top of a Python file with a `__main__` block
+  or an `@siliconize.hardware` function. It saves the file and runs `python -m siliconize run` with the selected board
+  in a terminal (named after the file, replaced on re-run). The first run on a board asks for confirmation; the design
+  goes into RAM only. **Run with simulated board** does the same with `--port sim`. Needs a siliconize that has the
+  `run` command.
+* **Enable for FPGA** is now offered on every top-level function that is not hardware, also without parameters. It adds
+  `@siliconize.hardware` with the types. A refusal opens a message with the reason and the rules of a function that can
+  run on the FPGA, with a **Learn more** button; the first confirmation says what the edit is for.
+* Enable for FPGA asks follow-up questions until every type is known: a loop's result range is asked after the
+  parameters' ranges (it gave up with "the types are still open" before).
+* The lenses of a decorated function sit above its decorators.
+* **Run on FPGA with a bitstream...** loads a bitstream built on another computer instead of building one; it is also
+  offered when the board's vendor build tool is missing.
+* Run on FPGA installs the tools the board needs (serial link, loader, open-source build tools) into the private
+  environment after one confirmation, instead of failing in the terminal.
+* Run on FPGA offers the upgrade when the siliconize in the environment has no `run` command.
+* The Marketplace page has a new section, "Run your program with the FPGA", with screenshots of the whole flow.
+
 ## 0.2.0
 
 * **Enable for FPGA**: a CodeLens above every function that is not hardware yet and has parameters (unannotated, or

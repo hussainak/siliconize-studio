@@ -98,6 +98,11 @@ function handle(m) {
         link: { retries: 0, crcErrors: 0, timeouts: 0, outOfStep: 0, portErrors: 0, resyncs: 0, boardCrcErrors: 0 },
         identity: { top: "mac", designHash: "13e8c7bd0b78c3d0", matches: true },
       });
+    case "infer_signature":
+      // Refusals only: "ask" (a service with the rules), "old" (an older service without them); any other function: no such method.
+      if (p.function !== "ask" && p.function !== "old") { return err(m.id, "methodNotFound", "unknown method " + m.method); }
+      return answer(Object.assign({ ok: false, function: p.function, line: 1, reason: "input() reads from the keyboard, which hardware cannot do" },
+        p.function === "ask" ? { rules: ["Rule A of the service.", "Rule B of the service."] } : {}));
     case "try_call": return answer({ python: 32, target: 32, match: true, ms: 0.5, link: null });
     case "import_model":
       return ok(m.id, { module: p.out, top: "net_fpga", tool, report: { layers: ["Dense(4 -> 3)"], inputs: 64, agreement: 0.99, floatAccuracy: 0.967, intAccuracy: 0.96 } });

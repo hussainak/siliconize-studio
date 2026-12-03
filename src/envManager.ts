@@ -57,15 +57,20 @@ export class EnvManager {
     return checkEnv(this.python, (p) => fs.existsSync(p));
   }
 
+  /** The private environment is ready to run programs (set up on first use, after one click). */
+  async ensureReady(): Promise<void> {
+    if ((await this.state()) !== "ready") {
+      await this.setup(true);
+    }
+  }
+
   /** Launch spec of the service: the advanced setting, or the private environment (set up on first use). */
   async launchSpec(): Promise<LaunchSpec> {
     const custom = cfg().get<string[]>("serviceCommand", []);
     if (custom.length) {
       return { command: custom[0], args: custom.slice(1), cwd: workspaceRoot() };
     }
-    if ((await this.state()) !== "ready") {
-      await this.setup(true);
-    }
+    await this.ensureReady();
     return { command: this.python, args: ["-m", "siliconize", "serve"], cwd: workspaceRoot() };
   }
 

@@ -40,6 +40,16 @@ export function findFunctions(text: string): FunctionDef[] {
   return out;
 }
 
+/** Where the lenses of the def at `defLine` go: above its decorators (column-0 lines starting with "@"). */
+export function lensLine(text: string, defLine: number): number {
+  const lines = text.split(/\r?\n/);
+  let line = defLine;
+  while (line > 0 && lines[line - 1].startsWith("@")) {
+    line--;
+  }
+  return line;
+}
+
 export function functionAtLine(fns: FunctionDef[], line: number, lineCount: number): FunctionDef | undefined {
   let best: FunctionDef | undefined;
   for (const f of fns) {
@@ -79,12 +89,12 @@ export function hardwareFunctions(text: string): FunctionDef[] {
 }
 
 /**
- * The top-level functions that are not hardware yet but could become it: they have at least one parameter, and
- * `hardwareFunctions` does not list them. They get one lens, "Enable for FPGA", which writes the types into the source.
+ * The top-level functions that are not hardware yet: every function `hardwareFunctions` does not list, with or without
+ * parameters (the service decides whether one can become hardware and says why not). They get one lens, "Enable for FPGA", which writes the types into the source.
  */
 export function enableableFunctions(text: string): FunctionDef[] {
   const ready = new Set(hardwareFunctions(text).map((f) => f.line));
-  return findFunctions(text).filter((fn) => !ready.has(fn.line) && parseSignature(text, fn.line).length > 0);
+  return findFunctions(text).filter((fn) => !ready.has(fn.line));
 }
 
 /** The def's text from its line to the end of its parameter list (`open`, `close`: the parentheses). */
@@ -206,7 +216,23 @@ export const LENS_COMMANDS = {
   verilog: "siliconizeStudio.openVerilog",
   prepare: "siliconizeStudio.prepareForFpga",
   enable: "siliconizeStudio.enableForFpga",
+  run: "siliconizeStudio.runProgram",
 } as const;
+
+const MAIN_BLOCK = /^if\s+__name__\s*==\s*(["'])__main__\1\s*:/m;
+const HARDWARE_DECORATOR = /^@\s*(?:siliconize\s*\.\s*)?hardware\b/m;
+
+/** The "Run on FPGA" lens at the top of a file that is a program (a `__main__` block) or has a hardware-decorated function. */
+export function runLens(text: string): LensSpec | undefined {
+  return MAIN_BLOCK.test(text) || HARDWARE_DECORATOR.test(text)
+    ? {
+        line: 0,
+        title: "Run on FPGA",
+        command: LENS_COMMANDS.run,
+        tooltip: "Run this program in a terminal; its hardware functions are built, verified and loaded onto the selected board",
+      }
+    : undefined;
+}
 
 /** The one lens of a function that is not hardware yet. */
 export function enableLensFor(fn: FunctionDef): LensSpec {

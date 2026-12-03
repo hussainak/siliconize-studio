@@ -39,7 +39,7 @@ describe("Siliconize Studio in VS Code", () => {
 
   it("contributes the sidebar: the Siliconize container, the Hardware tree and the title bar command", async () => {
     const pkg = vscode.extensions.getExtension("hussainak.siliconize-studio")!.packageJSON;
-    assert.strictEqual(pkg.version, "0.2.0");
+    assert.strictEqual(pkg.version, "0.3.0");
     assert.strictEqual(pkg.contributes.viewsContainers.activitybar[0].id, "siliconize");
     assert.strictEqual(pkg.contributes.views.siliconize[0].id, "siliconizeStudio.hardware");
     const titleCmds = pkg.contributes.menus["editor/title"].map((m: { command: string; when: string }) => [m.command, m.when]);
@@ -143,5 +143,114 @@ describe("Siliconize Studio in VS Code", () => {
     assert.match(shown[0][0], /cannot suggest types yet/);
     assert.deepStrictEqual(shown[0].slice(1), ["Upgrade siliconize"]);
     assert.strictEqual(plain.getText(), text);
+  });
+});
+
+describe("Enable for FPGA refusals and Run on FPGA (fake service)", () => {
+  const win = vscode.window as any;
+  const folder = () => vscode.workspace.workspaceFolders![0].uri;
+  async function open(name: string, text: string): Promise<vscode.TextDocument> {
+    const uri = vscode.Uri.joinPath(folder(), name);
+    await vscode.workspace.fs.writeFile(uri, Buffer.from(text));
+    const d = await vscode.workspace.openTextDocument(uri);
+    await vscode.window.showTextDocument(d);
+    return d;
+  }
+  const titles = async (d: vscode.TextDocument) => (await lenses(d)).map((l) => `${l.range.start.line}:${l.command?.title}`);
+
+  it("shows Enable for FPGA on a function without parameters, and Run on FPGA at the top of a program", async () => {
+    const d = await open("prog.py", "def ask():\n    return int(input())\n\n\nif __name__ == '__main__':\n    ask()\n");
+    assert.deepStrictEqual(await titles(d), ["0:Run on FPGA", "0:Enable for FPGA"]);
+    const lib = await open("lib.py", "def helper(a):\n    return a\n");
+    assert.deepStrictEqual(await titles(lib), ["0:Enable for FPGA"], "no Run lens on a module without a program");
+  });
+
+  async function refusal(name: string): Promise<{ modals: Array<{ message: string; detail?: string; items: string[] }>; opened: string[] }> {
+    const d = await open(`${name}.py`, `def ${name}():\n    return int(input())\n`);
+    const modals: Array<{ message: string; detail?: string; items: string[] }> = [];
+    const opened: string[] = [];
+    const saved = [win.showWarningMessage, vscode.env.openExternal];
+    win.showWarningMessage = async (message: string, o: { detail?: string }, ...items: string[]) => (modals.push({ message, detail: o.detail, items }), items[0]);
+    (vscode.env as any).openExternal = async (u: vscode.Uri) => (opened.push(u.toString()), true);
+    try {
+      await vscode.commands.executeCommand("siliconizeStudio.enableForFpga", { uri: d.uri.toString(), name });
+    } finally {
+      [win.showWarningMessage, (vscode.env as any).openExternal] = saved;
+    }
+    return { modals, opened };
+  }
+
+  it("a refusal opens a modal with the reason and the service's rules, and Learn more opens the docs", async () => {
+    const { modals, opened } = await refusal("ask");
+    assert.strictEqual(modals.length, 1);
+    assert.strictEqual(modals[0].message, "ask() can't run on the FPGA");
+    assert.strictEqual(
+      modals[0].detail,
+      "input() reads from the keyboard, which hardware cannot do (line 1)\n\nA function can run on the FPGA when:\n- Rule A of the service.\n- Rule B of the service.",
+    );
+    assert.deepStrictEqual(modals[0].items, ["Learn more"]);
+    assert.strictEqual(opened.length, 1);
+    assert.match(opened[0], /#run-your-program-with-the-fpga$/);
+  });
+
+  it("a service without rules gets the built-in list", async () => {
+    const { modals } = await refusal("old");
+    assert.match(modals[0].detail!, /A function can run on the FPGA when:\n- It takes numbers/);
+  });
+
+  it("Run on FPGA saves the file and starts `python -m siliconize run --board B FILE` in a terminal named after the file", async () => {
+    const api = (await vscode.extensions.getExtension("hussainak.siliconize-studio")!.activate()) as StudioApi;
+    // The environment counts as ready when its Python runs and imports siliconize: a stand-in script does both.
+    fs.mkdirSync(path.dirname(api.envPython), { recursive: true });
+    fs.writeFileSync(api.envPython, "#!/bin/sh\nexit 0\n", { mode: 0o755 });
+    const d = await open("run me.py", "def f():\n    pass\n\n\nif __name__ == '__main__':\n    f()\n");
+    await vscode.window.activeTextEditor!.edit((e) => e.insert(new vscode.Position(0, 0), "# edited\n"));
+    assert.ok(d.isDirty);
+
+    const created: any[] = [];
+    const disposed: number[] = [];
+    const warnings: string[] = [];
+    const saved = [win.createTerminal, win.showWarningMessage];
+    win.createTerminal = (o: unknown) => (created.push(o), { show: () => undefined, dispose: () => disposed.push(created.length) });
+    win.showWarningMessage = async (m: string) => (warnings.push(m), "Run");
+    try {
+      await vscode.commands.executeCommand("siliconizeStudio.runProgram");
+      await vscode.commands.executeCommand("siliconizeStudio.runProgram");
+      await vscode.commands.executeCommand("siliconizeStudio.runProgramSimulated");
+    } finally {
+      [win.createTerminal, win.showWarningMessage] = saved;
+    }
+    assert.strictEqual(d.isDirty, false, "the file is saved first");
+    assert.strictEqual(created.length, 3);
+    assert.deepStrictEqual(created[0], {
+      name: "Siliconize: run me.py", shellPath: api.envPython, cwd: folder().fsPath,
+      shellArgs: ["-m", "siliconize", "run", "--board", "icebreaker", d.uri.fsPath],
+    });
+    assert.deepStrictEqual(created[2].shellArgs, ["-m", "siliconize", "run", "--board", "icebreaker", "--port", "sim", d.uri.fsPath]);
+    assert.deepStrictEqual(disposed, [1, 2], "a re-run replaces the terminal of the same name");
+    assert.strictEqual(warnings.length, 1, "the real board is confirmed once per board; the simulated board never");
+    assert.match(warnings[0], /loaded into the board's RAM \(never its flash\)/);
+    assert.ok(!sent().some((m) => /run_board/.test(m)), "Studio itself never loads a board");
+  });
+
+  it("Run on FPGA with a bitstream passes the chosen file; cancelling the file choice runs nothing", async () => {
+    const api = (await vscode.extensions.getExtension("hussainak.siliconize-studio")!.activate()) as StudioApi;
+    fs.mkdirSync(path.dirname(api.envPython), { recursive: true });
+    fs.writeFileSync(api.envPython, "#!/bin/sh\nexit 0\n", { mode: 0o755 });
+    const d = await open("with bits.py", "if __name__ == '__main__':\n    pass\n");
+    const created: any[] = [];
+    const answers: Array<vscode.Uri[] | undefined> = [[vscode.Uri.file("/elsewhere/top.bin")], undefined];
+    const saved = [win.createTerminal, win.showWarningMessage, win.showOpenDialog];
+    win.createTerminal = (o: unknown) => (created.push(o), { show: () => undefined, dispose: () => undefined });
+    win.showWarningMessage = async () => "Run";
+    win.showOpenDialog = async () => answers.shift();
+    try {
+      await vscode.commands.executeCommand("siliconizeStudio.runProgramWithBitstream");
+      await vscode.commands.executeCommand("siliconizeStudio.runProgramWithBitstream");
+    } finally {
+      [win.createTerminal, win.showWarningMessage, win.showOpenDialog] = saved;
+    }
+    assert.strictEqual(created.length, 1);
+    assert.deepStrictEqual(created[0].shellArgs, ["-m", "siliconize", "run", "--board", "icebreaker", "--bitstream", "/elsewhere/top.bin", d.uri.fsPath]);
   });
 });

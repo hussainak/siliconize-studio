@@ -7,8 +7,9 @@ import { FpgaSession } from "../../src/fpgaSession";
 import { buildTree, doctorSummary } from "../../src/sidebarModel";
 import { ConfirmationState, MementoLike } from "../../src/confirm";
 import { formatSummary } from "../../src/format";
-import { LENS_COMMANDS, enableLensFor, enableableFunctions, findFunctions, functionAtLine, hardwareFunctions, lensesFor, parseSignature, returnAnnotation } from "../../src/lensModel";
-import { confirmation, floatParams, openQuestions, parseAnswer, refusalText, validateAnswer } from "../../src/enableModel";
+import { displayRun, missingForRun, runSpec } from "../../src/runModel";
+import { LENS_COMMANDS, enableLensFor, enableableFunctions, findFunctions, functionAtLine, hardwareFunctions, lensesFor, lensLine, runLens, parseSignature, returnAnnotation } from "../../src/lensModel";
+import { FALLBACK_RULES, confirmation, floatParams, openQuestions, parseAnswer, refusalModal, validateAnswer } from "../../src/enableModel";
 import { InferSignatureResult } from "../../src/protocol";
 import { parseSourceMap, sameFile } from "../../src/sourceMap";
 import { buildSnippet } from "../../src/snippetText";
@@ -143,7 +144,7 @@ describe("CodeLens model", () => {
       "def _private(x):\n    pass",
       "def many(\n    a,\n    b,\n):\n    pass",
     ].join("\n\n");
-    assert.deepStrictEqual(names(text), ["add", "half", "many"], "no lens on hardware functions, on functions without parameters or on helpers");
+    assert.deepStrictEqual(names(text), ["add", "half", "main", "many"], "a lens on every function that is not hardware, with or without parameters; none on hardware functions or helpers");
     const fixed = text.replace("def add(a, b):", "def add(a: UInt[8], b: UInt[8]) -> UInt[9]:");
     assert.deepStrictEqual(hardwareFunctions(fixed).map((f) => f.name), ["ready", "add", "plain"]);
     assert.ok(!names(fixed).includes("add"), "once annotated it is a hardware function and loses this lens");
@@ -186,13 +187,27 @@ describe("CodeLens model", () => {
     assert.deepStrictEqual(openQuestions(r), []);
     const open = { ...r, params: [{ ...r.params![1], needsInput: true, type: null }], return: { ...r.return!, needsInput: true } };
     assert.deepStrictEqual(openQuestions(open), ["n", "return"]);
-    assert.strictEqual(refusalText({ ok: false, function: "ask", line: 7, reason: "Try statements are not supported" }), "ask() cannot become hardware (line 7): Try statements are not supported");
+    const refused = { ok: false, function: "ask", line: 7, reason: "input() reads from the keyboard" };
+    const old = refusalModal(refused);
+    assert.strictEqual(old.message, "ask() can't run on the FPGA");
+    assert.strictEqual(old.detail, ["input() reads from the keyboard (line 7)", "", "A function can run on the FPGA when:", ...FALLBACK_RULES.map((x) => `- ${x}`)].join("\n"), "older services send no rules: the built-in list");
+    assert.strictEqual(refusalModal({ ...refused, rules: ["Rule one.", "Rule two."] }).detail, "input() reads from the keyboard (line 7)\n\nA function can run on the FPGA when:\n- Rule one.\n- Rule two.");
+  });
+
+  it("puts a Run on FPGA lens at the top of a program", () => {
+    assert.strictEqual(runLens("def f(a):\n    return a\n"), undefined, "a module of functions is not a program");
+    for (const t of ["def f():\n    pass\n\nif __name__ == '__main__':\n    f()\n", 'if __name__ == "__main__":\n    pass\n', "@siliconize.hardware\ndef f(a):\n    pass\n", "@hardware(board='x')\ndef f(a):\n    pass\n", "@siliconize.hardware(board='x')\ndef f(a):\n    pass\n"]) {
+      const l = runLens(t);
+      assert.deepStrictEqual([l?.line, l?.title, l?.command], [0, "Run on FPGA", "siliconizeStudio.runProgram"], t);
+    }
+    assert.strictEqual(runLens("    if __name__ == '__main__':\n        pass\n"), undefined, "only a top-level block");
+    assert.strictEqual(runLens("# @siliconize.hardware\ndef f(a):\n    pass\n"), undefined);
   });
 
   it("never offers a direct load from a lens", () => {
     const [fn] = findFunctions("def mac(a):\n    pass\n");
     const cmds = lensesFor(fn, "x").map((l) => l.command);
-    assert.deepStrictEqual(Object.values(LENS_COMMANDS).sort(), [...new Set([...cmds, enableLensFor(fn).command])].sort());
+    assert.deepStrictEqual(Object.values(LENS_COMMANDS).sort(), [...new Set([...cmds, enableLensFor(fn).command, runLens("if __name__ == '__main__':\n    pass\n")!.command])].sort());
     for (const c of cmds) {
       assert.ok(!/load|flash|runOnFpga|runBoard/i.test(c), c);
     }
@@ -391,8 +406,8 @@ describe("what the extension contributes", () => {
   const pkg = JSON.parse(fs.readFileSync(path.resolve(__dirname, "../../../package.json"), "utf8"));
   const c = pkg.contributes;
 
-  it("is version 0.2.0 with an activity bar container, its icon and the Hardware tree view", () => {
-    assert.strictEqual(pkg.version, "0.2.0");
+  it("is version 0.3.0 with an activity bar container, its icon and the Hardware tree view", () => {
+    assert.strictEqual(pkg.version, "0.3.0");
     const container = c.viewsContainers.activitybar[0];
     assert.strictEqual(container.id, "siliconize");
     const icon = fs.readFileSync(path.resolve(__dirname, "../../..", container.icon), "utf8");
@@ -409,5 +424,51 @@ describe("what the extension contributes", () => {
     assert.ok(c.commands.find((m: { command: string; icon?: string }) => m.command === "siliconizeStudio.prepareForFpga").icon);
     const inline = c.menus["view/item/context"].filter((m: { when: string }) => m.when.includes("siliconizeFunction")).map((m: { command: string }) => m.command);
     assert.deepStrictEqual(inline, ["siliconizeStudio.compile", "siliconizeStudio.viewHardware", "siliconizeStudio.prepareForFpga"]);
+  });
+
+  it("builds the run command without any shell quoting: the program and its arguments go to the terminal as they are", () => {
+    const spec = runSpec("/home/u/.siliconize studio/venv/bin/python", "/work/my dir/it's a \"prog\".py", "icebreaker");
+    assert.deepStrictEqual(spec.shellArgs, ["-m", "siliconize", "run", "--board", "icebreaker", "/work/my dir/it's a \"prog\".py"]);
+    assert.strictEqual(spec.shellPath, "/home/u/.siliconize studio/venv/bin/python");
+    assert.strictEqual(spec.cwd, "/work/my dir");
+    assert.strictEqual(spec.name, "Siliconize: it's a \"prog\".py");
+    assert.deepStrictEqual(runSpec("py", "/a/b.py", "x", "sim").shellArgs, ["-m", "siliconize", "run", "--board", "x", "--port", "sim", "/a/b.py"]);
+    assert.strictEqual(displayRun(runSpec("py", "/a b/c.py", "x", "sim")), 'py -m siliconize run --board x --port sim "/a b/c.py"');
+    assert.deepStrictEqual(runSpec("py", "/a/b.py", "x", undefined, "/bits/top.bin").shellArgs,
+      ["-m", "siliconize", "run", "--board", "x", "--bitstream", "/bits/top.bin", "/a/b.py"]);
+  });
+
+  it("contributes Run on FPGA to the editor title run menu and the palette", () => {
+    const c = JSON.parse(fs.readFileSync(path.resolve(__dirname, "../../../package.json"), "utf8")).contributes;
+    const run = c.commands.find((m: { command: string }) => m.command === "siliconizeStudio.runProgram");
+    assert.ok(run.icon && run.title === "Run on FPGA");
+    assert.ok(c.commands.some((m: { command: string }) => m.command === "siliconizeStudio.runProgramSimulated"));
+    assert.deepStrictEqual(c.menus["editor/title/run"].map((m: { command: string }) => m.command), ["siliconizeStudio.runProgram", "siliconizeStudio.runProgramWithBitstream", "siliconizeStudio.runProgramSimulated"]);
+  });
+  it("puts a function's lenses above its decorators", () => {
+    const text = "import siliconize\n\n@siliconize.hardware\n@other\ndef f(a):\n    return a\n\ndef g(a):\n    return a\n";
+    assert.strictEqual(lensLine(text, 4), 2);
+    assert.strictEqual(lensLine(text, 7), 7);
+  });
+  it("names what a run on a board lacks: pip extras to install, vendor tools to install by hand", () => {
+    const doctor = {
+      tools: [
+        { name: "pyserial", title: "pyserial", found: false, extra: "boards", install: 'pip install "siliconize[boards]"' },
+        { name: "openfpgaloader", title: "openFPGALoader", found: false, extra: "boards" },
+        { name: "nextpnr-ice40", title: "nextpnr-ice40", found: false, extra: "place" },
+        { name: "ise", title: "Xilinx ISE", found: false, extra: null, install: "install ISE 14.7 or set ISE_IMAGE" },
+      ],
+      features: [
+        { id: "boardLink", ok: false, missing: ["pyserial"] },
+        { id: "boardLoad", ok: false, missing: ["pyserial", "openfpgaloader"] },
+        { id: "bitstream.ice40", ok: false, missing: ["nextpnr-ice40"] },
+        { id: "vendor.ise", ok: false, missing: ["ise"] },
+        { id: "simulate", ok: false, missing: ["verilator|iverilog"] },
+      ],
+    };
+    assert.deepStrictEqual(missingForRun(doctor, ["boardLink", "boardLoad", "bitstream.ice40"]), { extras: ["boards", "place"], manual: [] });
+    assert.deepStrictEqual(missingForRun(doctor, ["boardLink", "vendor.ise"]),
+      { extras: ["boards"], manual: [{ title: "Xilinx ISE", how: "install ISE 14.7 or set ISE_IMAGE" }] });
+    assert.deepStrictEqual(missingForRun({ tools: [], features: [{ id: "boardLink", ok: true }] }, ["boardLink"]), { extras: [], manual: [] });
   });
 });

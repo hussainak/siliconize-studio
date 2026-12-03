@@ -23,7 +23,7 @@ async function until<T>(what: string, f: () => T | undefined | false, seconds: n
 
 async function lenses(doc: vscode.TextDocument): Promise<string[]> {
   const l = (await vscode.commands.executeCommand<vscode.CodeLens[]>("vscode.executeCodeLensProvider", doc.uri)) ?? [];
-  return l.map((x) => x.command?.title ?? "");
+  return l.map((x) => x.command?.title ?? "").filter((t) => t !== "Run on FPGA");   // (the Run lens is tested in extension.test.ts)
 }
 
 describe("Siliconize Studio in VS Code with the real service", () => {

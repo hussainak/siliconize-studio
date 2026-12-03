@@ -67,7 +67,26 @@ export function confirmation(r: InferSignatureResult): { message: string; detail
   return { message: `Add hardware annotations to ${r.function}()?`, detail: lines.join("\n") };
 }
 
-/** Why nothing is edited. */
-export function refusalText(r: InferSignatureResult): string {
-  return `${r.function}() cannot become hardware (line ${r.line}): ${r.reason}`;
+/** What the service lists in `rules` of a refusal; older services send none, so this short list stands in. */
+export const FALLBACK_RULES = [
+  "It takes numbers (integers, booleans, floats, arrays of them) and returns numbers.",
+  "It does not read input, print, open files or use strings.",
+  "It uses only plain arithmetic, comparisons, if / else, bounded loops and calls to other such functions.",
+  "It has at least one input, and the range of every input is known (an assert, a call in your program, or a range you give).",
+];
+
+export const LEARN_MORE = "Learn more";
+export const DOCS_URL = "https://github.com/hussainak/siliconize-studio#run-your-program-with-the-fpga";
+
+/** Why nothing is edited: the modal that names the reason and the rules of a function that can run on the FPGA. */
+export function refusalModal(r: InferSignatureResult): { message: string; detail: string } {
+  const rules = r.rules?.length ? r.rules : FALLBACK_RULES;
+  return {
+    message: `${r.function}() can't run on the FPGA`,
+    detail: [`${r.reason ?? "The function cannot become hardware."} (line ${r.line})`, "", "A function can run on the FPGA when:", ...rules.map((x) => `- ${x}`)].join("\n"),
+  };
 }
+
+/** One line, shown the first time Enable for FPGA is confirmed in a workspace. */
+export const FIRST_USE_NOTE =
+  "This adds type annotations and the @siliconize.hardware decorator: when you press Run on FPGA, this function's calls go to the board.";

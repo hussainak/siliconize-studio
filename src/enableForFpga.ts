@@ -7,10 +7,11 @@
 import * as vscode from "vscode";
 import { handleServiceError, resolveTarget } from "./compile";
 import { Ctx, isCancel } from "./ctx";
-import { confirmation, floatParams, formatChoices, openQuestions, parseAnswer, refusalText, validateAnswer } from "./enableModel";
+import { confirmation, floatParams, formatChoices, openQuestions, parseAnswer, refusalModal, validateAnswer, FIRST_USE_NOTE, DOCS_URL, LEARN_MORE } from "./enableModel";
 import { InferAnswer, InferSignatureResult, RpcError } from "./protocol";
 
 export const ADD_BUTTON = "Add annotations";
+const EXPLAINED_KEY = "siliconizeStudio.enableExplained";
 export const UPGRADE_BUTTON = "Upgrade siliconize";
 
 export async function enableForFpgaCommand(ctx: Ctx, arg: { uri?: string; name?: string } | undefined, changed: () => void): Promise<void> {
@@ -47,9 +48,15 @@ export async function enableForFpgaCommand(ctx: Ctx, arg: { uri?: string; name?:
         }
       }
     }
-    // Parameters without any evidence: ask for a range (or a type).
-    if (r.ok) {
-      for (const name of openQuestions(r)) {
+    // Questions without any evidence: ask for a range (or a type), then ask the service again. An answer can open a
+    // new question (a loop's result type is known only once the parameters have types), so repeat until none is left.
+    let current = false;                     // r answers exactly `given`
+    for (let round = 0; r.ok && round < 3; round++) {
+      const open = openQuestions(r).filter((name) => !(name in given));
+      if (!open.length) {
+        break;
+      }
+      for (const name of open) {
         const text = await vscode.window.showInputBox({
           title: `Enable ${fn.name}() for FPGA`,
           prompt:
@@ -66,9 +73,11 @@ export async function enableForFpgaCommand(ctx: Ctx, arg: { uri?: string; name?:
         }
         given[name] = answer;
       }
-    }
-    if (r.ok && Object.keys(given).length) {
       r = await ask(given);
+      current = true;
+    }
+    if (r.ok && Object.keys(given).length && !current) {
+      r = await ask(given);                  // (a float format chosen, no question asked)
     }
   } catch (e) {
     if (isCancel(e)) {
@@ -89,7 +98,11 @@ export async function enableForFpgaCommand(ctx: Ctx, arg: { uri?: string; name?:
   }
 
   if (!r.ok) {
-    void vscode.window.showWarningMessage(refusalText(r));
+    const { message, detail } = refusalModal(r);
+    const pick = await vscode.window.showWarningMessage(message, { modal: true, detail }, LEARN_MORE);
+    if (pick === LEARN_MORE) {
+      await vscode.env.openExternal(vscode.Uri.parse(DOCS_URL));
+    }
     return;
   }
   if (!r.complete || !r.edits) {
@@ -101,10 +114,12 @@ export async function enableForFpgaCommand(ctx: Ctx, arg: { uri?: string; name?:
     return;
   }
   const { message, detail } = confirmation(r);
-  const pick = await vscode.window.showInformationMessage(message, { modal: true, detail }, ADD_BUTTON);
+  const firstUse = !ctx.extension.workspaceState.get<boolean>(EXPLAINED_KEY);
+  const pick = await vscode.window.showInformationMessage(message, { modal: true, detail: firstUse ? `${detail}\n\n${FIRST_USE_NOTE}` : detail }, ADD_BUTTON);
   if (pick !== ADD_BUTTON) {
     return;
   }
+  await ctx.extension.workspaceState.update(EXPLAINED_KEY, true);
   if (doc.version !== version) {
     void vscode.window.showWarningMessage(`${doc.fileName} changed while you were deciding. Nothing was changed; run Enable for FPGA again.`);
     return;

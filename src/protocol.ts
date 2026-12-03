@@ -408,6 +408,9 @@ export interface BoardInfo {
   testedFlows: string[];
   loader: string | null;
   hardwareTested: boolean;
+  /** Doctor feature ids a program needs to run on the board: built here (runNeeds) or from a given bitstream. */
+  runNeeds?: string[];
+  loadNeeds?: string[];
 }
 
 export interface BoardParams extends DesignParams {
@@ -524,6 +527,8 @@ export interface InferSignatureResult {
   line: number;
   version?: number;
   reason?: string;
+  /** On a refusal: what makes a function valid hardware, in plain English (newer services only). */
+  rules?: string[];
   params?: InferParam[];
   return?: InferReturn;
   /** False while a parameter or the return type needs an answer (`needsInput`); there are no edits then. */

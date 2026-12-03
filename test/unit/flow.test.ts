@@ -125,8 +125,14 @@ describe("no load path outside the hardware view", () => {
       assert.ok(!/runOnFpga|writeFlash|loadOnto|runBoard/i.test(id), id);
     }
     assert.ok(ids.includes("siliconizeStudio.prepareForFpga"));
+    // Run on FPGA (M15) is the one deliberate exception: it runs the user's program, whose hardware functions go into the
+    // board's RAM (never flash), after the same first-time confirmation per board as the hardware view.
     const titles: string[] = pkg.contributes.commands.map((c: { title: string }) => c.title);
-    assert.ok(!titles.includes("Run on FPGA"));
+    assert.deepStrictEqual(ids.filter((id) => /run/i.test(id)).sort(), ["siliconizeStudio.runProgram", "siliconizeStudio.runProgramSimulated", "siliconizeStudio.runProgramWithBitstream"]);
+    assert.ok(titles.includes("Run on FPGA"));
+    const run = src("runProgram.ts");
+    assert.match(run, /needsConfirmation\(board\.name, port \?\? "", false\)/);
+    assert.ok(!/--flash|flash: true/.test(run + src("runModel.ts")));
   });
 
   it("try_call reaches the board only on the port the hardware view loaded", () => {
