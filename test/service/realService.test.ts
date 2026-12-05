@@ -179,9 +179,9 @@ describe("the extension's client against the real siliconize service", function 
     const lines = new Set(cells.flatMap((c) => c.src.map((x) => x.line)));
     for (const line of [19, 21, 23]) assert.ok(lines.has(line), `cells on line ${line}`);
     // scheduled and estimated with the delay model of the board's family, and the estimate says it is one
-    assert.deepStrictEqual([r.summary?.family, r.summary?.timingModel], ["ice40", "ice40 model, not calibrated"]);
+    assert.deepStrictEqual([r.summary?.family, r.summary?.timingModel], ["ice40", "ice40 model"]);
     assert.match(fs.readFileSync(r.verilog!.design, "utf8"), /schedule: clock 12 MHz \(83\.33 ns, ice40\)/);
-    assert.deepStrictEqual([n.timing?.estimated, n.timing?.source, n.timing?.clockMHz], [true, "ice40 model, not calibrated", 12]);
+    assert.deepStrictEqual([n.timing?.estimated, n.timing?.source, n.timing?.clockMHz], [true, "ice40 model", 12]);
     const t = timingView(n as never)!;
     assert.match(t.text, /^estimated Fmax [\d.]+ MHz, meets 12 MHz$/);
   });
@@ -369,7 +369,7 @@ describe("the extension's client against the real siliconize service", function 
     assert.match(confirmation(done).detail, /^def add\(a: UInt\[8\], b: UInt\[8\]\) -> UInt\[9\]:\n\na: UInt\[8\]  \(range 0\.\.255 given by you\)/);
     const refused = await ask("read_number");
     assert.ok(!refused.ok);
-    assert.match(refusalModal(refused).detail, /^.*Try statements.* \(line 7\)\n\nA function can run on the FPGA when:\n- /);
+    assert.match(refusalModal(refused).detail, /^input\(\) reads the keyboard; hardware has no keyboard, screen or files, and cannot do that \(line 8\)\n\nA function can run on the FPGA when:\n- /);
     const scale = await ask("scale", undefined, "def scale(a, b):\n    return a * 3 - b\n\n\nif __name__ == '__main__':\n    scale(3, 7)\n    scale(200, -5)\n", path.join(WORK, "scale.py"));
     assert.strictEqual(scale.signature, "def scale(a: UInt[8], b: SInt[4]) -> SInt[11]:");
     const axpy = await ask("axpy", undefined, "def axpy(a, x, y):\n    return a * x + y\n\n\nif __name__ == '__main__':\n    axpy(2.0, 1.5, 0.25)\n", path.join(WORK, "axpy.py"));

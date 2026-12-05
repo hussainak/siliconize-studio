@@ -17,7 +17,7 @@ What you get:
   (int8) hardware version of it, with a report of how much accuracy the conversion cost.
 * **Run your whole program with the FPGA.** Mark functions with **Enable for FPGA**, press **Run on FPGA**:
   your program runs as usual and those functions run on the board.
-* **Python to hardware.** `Compile | Simulate | View hardware | Prepare for FPGA` above every function,
+* **Python to hardware.** `Compile | Simulate | View hardware | View Verilog | Prepare for FPGA` above every function,
   errors at the line that caused them, and the generated Verilog beside your source.
 * **Checked, not assumed.** Every design is run against the Python it came from: as a compiler model, as RTL
   in a simulator, and as the synthesized netlist. The Load button stays disabled until all of it has passed.
@@ -71,7 +71,7 @@ in the source.
 
 ![The first dense layer opened: four multiply blocks, the row loop and the clamp, with a breadcrumb back to the top](https://raw.githubusercontent.com/hussainak/siliconize-studio/main/images/model-schematic-open.png)
 
-**5. Press _Load onto FPGA_.** You type the serial port of your board (ports are never scanned for), and the
+**5. Press _Load onto FPGA_.** You type the serial port of your board (the Studio never lists or opens serial ports itself), and the
 first time for each board and port you confirm the load.
 
 ![The confirmation dialog: Load iris_fpga onto the board on this port? This is the first time for this board and port.](https://raw.githubusercontent.com/hussainak/siliconize-studio/main/images/model-load-confirm.png)
@@ -115,7 +115,7 @@ Simulate, View hardware, View Verilog, Prepare for FPGA.
 
 A function that cannot run on an FPGA gets the reason and what a hardware function must be like, instead of an edit:
 
-![main() can't run on the FPGA: it has no parameters; then the list of what a function needs](https://raw.githubusercontent.com/hussainak/siliconize-studio/main/images/enable-refusal.png)
+![main() can't run on the FPGA; then the list of what a function needs](https://raw.githubusercontent.com/hussainak/siliconize-studio/main/images/enable-refusal.png)
 
 **2. Run on FPGA.** Select your board in the status bar, then press **Run on FPGA**: the run button in the editor
 title bar, or the lens at the top of the file. The first time for a board you confirm once.
@@ -148,7 +148,7 @@ design, nothing is loaded again.
 
 ### What makes a function FPGA-ready
 
-* It takes parameters and returns a result: each call sends the arguments to the board and gets the result back.
+* It returns a result and takes parameters (or none): each call sends the arguments to the board and gets the result back.
 * Parameters and result are numbers: integers (`UInt[8]`, `SInt[16]`), `bool`, floats (`Float32`), fixed point, or
   fixed-size lists of them.
 * No text, dictionaries, objects, `input()`, `print()`, files, time or random: it only computes from its arguments.
@@ -180,7 +180,7 @@ def gcd(a: UInt[8], b: UInt[8]) -> UInt[8]:
 ```
 
 **CodeLens.** Above every function that can become hardware: `Compile | Simulate | View hardware | View Verilog |
-Prepare for FPGA`. A function qualifies when a hardware type is in its annotations (`UInt`, `SInt`, fixed point,
+Prepare for FPGA`. At the top of a program file (one with a `__main__` block, or a hardware-decorated function) a **Run on FPGA** lens runs the whole program. A function qualifies when a hardware type is in its annotations (`UInt`, `SInt`, fixed point,
 floats such as `Float32`, `Array`, pins, NumPy types, or an alias of one defined in the file), or when every parameter
 and the return are plain `int` / `bool`. After a compile, a summary joins them: size, latency in clock cycles, and
 whether the design meets the clock of the selected board. Hover over a line to see what the compiler proved about it:
@@ -197,7 +197,7 @@ worked out from the parameters, it asks for the result's range too.
   hardware then rounds every operation in that format, unlike Python's 64-bit double, and the dialog says so.
 * A list of the same length in every call becomes `Array[T, n]`; lists of different lengths are refused with the
   reason.
-* A function that cannot become hardware at all (no parameters, it calls `input()` or `print`, uses strings or a
+* A function that cannot become hardware at all (it calls `input()` or `print`, uses strings or a
   `try`) is not changed: Studio shows the reason, the line and what a hardware function must be like.
 
 Before anything is written a dialog shows the signature, for example `def add(a: UInt[8], b: UInt[8]) -> UInt[9]:`,
@@ -315,8 +315,11 @@ All commands are in the Command Palette under **Siliconize**.
 | View hardware | Opens the hardware view (does not enable the Load button) |
 | Switch hardware view (schematic, dataflow, device) | Changes the tab of the hardware view |
 | Open generated Verilog beside the source | Shows the read-only Verilog with linked highlighting |
+| Enable for FPGA (add hardware type annotations) | Writes hardware types into the signature of a function that is not hardware yet |
 | Run on FPGA | Runs the current Python file in a terminal; its hardware functions are loaded onto the selected board (RAM) |
+| Run on FPGA with a bitstream... | The same, with a bitstream you pick instead of building one |
 | Run with simulated board | The same with a simulated board |
+| Run command-line checks in a terminal | Runs `siliconize FILE --top FUNCTION` in a terminal with the switches your settings select (prove, portability, synth, timing, build, ...): the checks the other commands do not cover |
 | Prepare for FPGA (build, verify, open the hardware view) | The only way to enable the **Load onto FPGA** button |
 | Import model | Converts a model file to a Python module and shows the report |
 | Insert call snippet | Writes Python code that calls the design (your function is never edited) |
@@ -327,6 +330,8 @@ All commands are in the Command Palette under **Siliconize**.
 | Set up or repair the private Python environment | Creates the environment again |
 | Install or upgrade siliconize in the private environment | Runs the upgrade (the command is shown first) |
 | Restart the siliconize service | Restarts the background compiler process |
+| Show the Siliconize sidebar | Opens the sidebar with the functions of the file |
+| Refresh the sidebar | Updates the sidebar |
 | Show log | Opens the Siliconize output channel |
 | Clear diagnostics | Removes the Siliconize problems from the Problems panel |
 
@@ -340,6 +345,32 @@ button load a board, and neither writes flash.
 | `siliconizeStudio.board` | empty | The selected board (set it from the status bar) |
 | `siliconizeStudio.clockMHz` | `null` | Target clock in MHz; `null` means the board's clock, or the compiler default |
 | `siliconizeStudio.strict` | `false` | Treat compiler warnings as errors |
+| `siliconizeStudio.autoLanes` | `true` | Automatic lanes: run several copies of a loop design when the device has room, so more calls finish per second; off means one copy (an explicit `lanes=` in the program still wins) |
+| `siliconizeStudio.vectors` | `1000` | Random test vectors for Simulate, Verify and the command-line checks when the inputs cannot all be tried |
+| `siliconizeStudio.seed` | `1` | Starting number of the random vectors; the same number gives the same vectors |
+| `siliconizeStudio.simulator` | `auto` | The open-source simulator: `auto`, `iverilog` or `verilator` |
+| `siliconizeStudio.netlist` | empty | The synthesizer behind Verify's netlist step: `ise`, `quartus`, `vivado`, or `yosys-<family>`; empty is Yosys for the board's chip family |
+| `siliconizeStudio.prove` | `false` | Command-line checks: also prove the Verilog equals the compiler's model for every input |
+| `siliconizeStudio.portability` | `false` | Command-line checks: also check the portable Verilog subset |
+| `siliconizeStudio.lint` | `false` | Command-line checks: also lint with Verilator |
+| `siliconizeStudio.sim` | `false` | Command-line checks: also run the generated testbench |
+| `siliconizeStudio.vcd` | `false` | With the command-line simulation: write the waveforms to a `.vcd` file |
+| `siliconizeStudio.dumpIr` | `false` | Command-line checks: also print the optimized dataflow graph |
+| `siliconizeStudio.synth` | empty | Command-line checks: synthesize with Yosys for this chip family and report resources |
+| `siliconizeStudio.timing` | empty | Command-line checks: place and route with `ise`, `quartus` or `vivado` and report whether the clock is met |
+| `siliconizeStudio.build` | `false` | Command-line checks, with a board: build the bitstream and report the clock speed and resources |
+| `siliconizeStudio.bundle` | `false` | Command-line checks, with a board: build all hardware functions of the file as one design |
+| `siliconizeStudio.toolchain` | `[]` | With a board: generate only these build flows; empty is all of the board's |
+| `siliconizeStudio.quick` | `false` | With a board: skip the slow netlist simulation of the command-line checks |
+| `siliconizeStudio.leds` | `false` | With a board: show the low bits of each result on the LEDs |
+| `siliconizeStudio.port` | empty | Serial port for Run on FPGA (`sim` is the simulated board); empty is the last used port, else found by USB ids |
+| `siliconizeStudio.bitstream` | empty | A bitstream built elsewhere that *Run on FPGA with a bitstream* loads without asking |
+| `siliconizeStudio.lanes` | `null` | Advanced: this many copies of a multi-cycle design; `null` is automatic |
+| `siliconizeStudio.maxMultipliers` | `null` | Advanced: share multipliers so at most this many are used; `null` is the board's chip |
+| `siliconizeStudio.maxDividers` | `null` | Advanced: share dividers so at most this many are used; `null` is no limit |
+| `siliconizeStudio.exampleArgs` | empty | Prototyping, UNPROVEN: infer the widths of unannotated `int` parameters from a list of example calls such as `[(1, 2), (300, -5)]` |
+| `siliconizeStudio.examples` | `[]` | Prototyping, UNPROVEN: Python files run to observe calls of the function |
+| `siliconizeStudio.exampleMargin` | `0` | Prototyping: extra bits for every width inferred from examples |
 | `siliconizeStudio.defaultHardwareView` | `dataflow` | The view shown first by *View hardware*: `schematic`, `dataflow` or `device` |
 | `siliconizeStudio.codeLens.enabled` | `true` | Show the CodeLens above functions |
 | `siliconizeStudio.extras` | `["sim", "synth"]` | Tool sets installed into the private environment: `sim`, `synth`, `place`, `boards`, `all` |
@@ -347,6 +378,54 @@ button load a board, and neither writes flash.
 | `siliconizeStudio.pythonPath` | empty | The Python 3.10+ used to create the private environment; empty means search the `PATH` |
 | `siliconizeStudio.serviceCommand` | `[]` | Advanced: your own command that starts the service, instead of the private environment |
 | `siliconizeStudio.logProtocol` | `false` | Log every message exchanged with the service in the output channel |
+
+In the Settings editor they are grouped as Verification, Board and build, Run, Advanced overrides and Prototyping.
+Defaults equal the command line's. The compile service gets the compile options (board, clock, strict, lanes,
+multipliers, dividers, automatic lanes, examples); Simulate and Verify get vectors, seed, simulator and netlist;
+Run on FPGA passes the board, port, bitstream and automatic lanes to `siliconize run`; the checks that have no
+editor view run through the command above.
+
+### Every command-line switch
+
+Each `siliconize` and `siliconize run` option has a counterpart in Studio (`tests/test_docs_current.py` fails when
+one has none). Options that make no sense in an editor map to an existing behaviour:
+
+| Option | Studio |
+|---|---|
+| `source` | The Python file in the editor |
+| `--top` | The function the command, lens or sidebar entry is on |
+| `--out` | Studio chooses the folder: the service's cache (Open Verilog shows the files); the command-line checks write `build/` next to the file |
+| `--version` | The siliconize version in the Toolchain check (doctor) |
+| `--list-boards` | The board picker (Select board) |
+| `--sim` | `siliconizeStudio.sim`, and the Simulate command |
+| `--simulator` | `siliconizeStudio.simulator` |
+| `--vcd` | `siliconizeStudio.vcd` |
+| `--lint` | `siliconizeStudio.lint`, and the lint step of Verify |
+| `--netlist` | `siliconizeStudio.netlist` |
+| `--prove` | `siliconizeStudio.prove` |
+| `--portability` | `siliconizeStudio.portability` |
+| `--synth` | `siliconizeStudio.synth` |
+| `--board` | `siliconizeStudio.board` (status bar) |
+| `--bundle` | `siliconizeStudio.bundle` |
+| `--toolchain` | `siliconizeStudio.toolchain` |
+| `--quick` | `siliconizeStudio.quick` |
+| `--build` | `siliconizeStudio.build` |
+| `--leds` | `siliconizeStudio.leds` |
+| `--timing` | `siliconizeStudio.timing` |
+| `--strict` | `siliconizeStudio.strict` |
+| `--dump-ir` | `siliconizeStudio.dumpIr`, and the dataflow hardware view |
+| `--clock` | `siliconizeStudio.clockMHz` |
+| `--lanes` | `siliconizeStudio.lanes` |
+| `--no-auto-lanes` | `siliconizeStudio.autoLanes` (off is the switch) |
+| `--max-multipliers` | `siliconizeStudio.maxMultipliers` |
+| `--max-dividers` | `siliconizeStudio.maxDividers` |
+| `--vectors` | `siliconizeStudio.vectors` |
+| `--seed` | `siliconizeStudio.seed` |
+| `--example-args` | `siliconizeStudio.exampleArgs` |
+| `--examples` | `siliconizeStudio.examples` |
+| `--example-margin` | `siliconizeStudio.exampleMargin` |
+| `--port` | `siliconizeStudio.port` |
+| `--bitstream` | `siliconizeStudio.bitstream` |
 
 ## Safety
 
@@ -359,8 +438,9 @@ An FPGA board is real hardware, so the extension is deliberately careful with it
 * **Verified first.** The button is enabled only after *Prepare for FPGA* has built the design and every
   verification step has passed. A step that could not run counts as not passed. Editing the source disables
   the button again.
-* **You name the port.** Serial ports are never scanned or probed. You type the port, and it is remembered for
-  that board.
+* **You name the port.** For *Load onto FPGA* you type the port, and it is remembered for that board. The Studio
+  itself never lists or opens serial ports. *Run on FPGA* passes `--port` only if a port is remembered; otherwise
+  `siliconize run` lists the serial devices and opens only the one whose USB ids match the board.
 * **Confirmation.** The first load for each board and port asks you to confirm, and remembers the answer.
   *Forget confirmed boards and ports* resets this.
 * **RAM, not flash.** The button loads the design into the FPGA's configuration memory: it is gone after a

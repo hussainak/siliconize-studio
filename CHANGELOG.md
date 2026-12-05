@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.4.0
+
+* The netlist and timing settings offer `vivado` (AMD Artix-7, tested in siliconize 0.10.0) next to `ise` and `quartus`.
+* **Every command-line switch is in Studio** (M16.10): new settings, grouped Verification, Board and build, Run, Advanced
+  overrides and Prototyping, each with a plain description (vectors, seed, simulator, netlist, prove, portability, lint,
+  sim, vcd, dumpIr, synth, timing, build, bundle, toolchain, quick, leds, port, bitstream, lanes, maxMultipliers,
+  maxDividers, exampleArgs, examples, exampleMargin). The compile service and Simulate/Verify get the settings that
+  apply to them; the new command **Run command-line checks in a terminal** runs the rest. A table in the README maps
+  every option to its setting or behaviour, and a test fails when an option has none.
+* A function with no parameters can run on the FPGA (siliconize with M16.2); the rules text says so.
+* **Automatic lanes** setting (`siliconizeStudio.autoLanes`, on by default): the compiler picks how many copies of a loop
+  design to run, as many as the device has room for and the link can feed. Every compile and every run Studio starts
+  gets the setting (off: `--no-auto-lanes`, one copy). Needs a siliconize that has the option.
+
 ## 0.3.0
 
 * **Run on FPGA**: a run button in the editor title bar and a lens at the top of a Python file with a `__main__` block

@@ -18,7 +18,7 @@ import { TreeNode } from "./sidebarModel";
 import { insertSnippetCommand } from "./snippet";
 import { ServiceClient } from "./serviceClient";
 import { ResultStore } from "./store";
-import { runProgramCommand } from "./runProgram";
+import { commandLineCommand, runProgramCommand } from "./runProgram";
 import { tryItCommand } from "./tryIt";
 import { VerilogView } from "./verilogView";
 
@@ -102,6 +102,7 @@ export function activate(context: vscode.ExtensionContext): StudioApi {
   reg("siliconizeStudio.runProgram", guarded((a?: vscode.Uri) => runProgramCommand(ctx, env, bar, a, "build")));
   reg("siliconizeStudio.runProgramWithBitstream", guarded((a?: vscode.Uri) => runProgramCommand(ctx, env, bar, a, "bitstream")));
   reg("siliconizeStudio.runProgramSimulated", guarded((a?: vscode.Uri) => runProgramCommand(ctx, env, bar, a, "sim")));
+  reg("siliconizeStudio.commandLine", guarded((a: Arg) => commandLineCommand(ctx, env, a)));
   reg("siliconizeStudio.openVerilog", guarded((a: Arg) => verilog.open(a)));
   reg("siliconizeStudio.insertSnippet", guarded((a: Arg) => insertSnippetCommand(ctx, a)));
   reg("siliconizeStudio.tryIt", guarded((a: Arg) => tryItCommand(ctx, (f, t) => views.loadedPort(f, t), a)));

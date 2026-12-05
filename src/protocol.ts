@@ -250,8 +250,14 @@ export interface CompileOptions {
   clock?: number | string | null;
   strict?: boolean;
   lanes?: number | null;
+  /** false: no automatic choice of the lane count (one lane unless `lanes` is given); default true */
+  autoLanes?: boolean;
   multipliers?: number | null;
   dividers?: number | null;
+  /** UNPROVEN prototyping: a Python literal list of example calls, extra bits for the inferred widths, and files to observe */
+  exampleArgs?: string | null;
+  exampleMargin?: number;
+  examples?: string[];
 }
 export interface CompileParams {
   file: string;

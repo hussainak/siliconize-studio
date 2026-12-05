@@ -2,7 +2,7 @@
   "name": "siliconize-studio",
   "displayName": "Siliconize Studio",
   "description": "Put trained ML models and Python functions on an FPGA: convert, check the hardware against the Python, see it as a schematic, and load it onto a board.",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "publisher": "hussainak",
   "icon": "images/icon.png",
   "galleryBanner": {
@@ -186,6 +186,11 @@
         "command": "siliconizeStudio.revealFunction",
         "title": "Go to function",
         "category": "Siliconize"
+      },
+      {
+        "command": "siliconizeStudio.commandLine",
+        "title": "Run command-line checks in a terminal",
+        "category": "Siliconize"
       }
     ],
     "menus": {
@@ -261,85 +266,307 @@
         }
       ]
     },
-    "configuration": {
-      "title": "Siliconize Studio",
-      "properties": {
-        "siliconizeStudio.packageSource": {
-          "type": "string",
-          "default": "siliconize",
-          "markdownDescription": "What pip installs into the private environment: a package name (PyPI), a requirement such as `siliconize>=0.1`, or the path of a local checkout or wheel file (for development)."
-        },
-        "siliconizeStudio.extras": {
-          "type": "array",
-          "items": {
+    "configuration": [
+      {
+        "title": "Siliconize Studio",
+        "properties": {
+          "siliconizeStudio.packageSource": {
+            "type": "string",
+            "default": "siliconize",
+            "markdownDescription": "What pip installs into the private environment: a package name (PyPI), a requirement such as `siliconize>=0.1`, or the path of a local checkout or wheel file (for development)."
+          },
+          "siliconizeStudio.extras": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "sim",
+                "synth",
+                "place",
+                "boards",
+                "all"
+              ]
+            },
+            "default": [
+              "sim",
+              "synth"
+            ],
+            "description": "Extras of siliconize installed into the private environment."
+          },
+          "siliconizeStudio.pythonPath": {
+            "type": "string",
+            "default": "",
+            "markdownDescription": "Python 3.10 or newer used to create the private environment. Empty: search `python3.x`, `python3` and `python` on the PATH."
+          },
+          "siliconizeStudio.serviceCommand": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "default": [],
+            "markdownDescription": "Advanced: a command that starts the service (it must speak the protocol on stdio), for example `[\"python\", \"-m\", \"siliconize\", \"serve\"]`. Empty: use the private environment."
+          },
+          "siliconizeStudio.board": {
+            "type": "string",
+            "default": "",
+            "description": "Name of the selected board (set from the status bar)."
+          },
+          "siliconizeStudio.clockMHz": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "default": null,
+            "description": "Target clock in MHz. Null: the board's clock, or the compiler default."
+          },
+          "siliconizeStudio.strict": {
+            "type": "boolean",
+            "default": false,
+            "description": "Raise compiler warnings to errors."
+          },
+          "siliconizeStudio.autoLanes": {
+            "type": "boolean",
+            "default": true,
+            "title": "Automatic lanes",
+            "description": "Run several copies of a loop design when the device has room, so more calls finish per second."
+          },
+          "siliconizeStudio.defaultHardwareView": {
             "type": "string",
             "enum": [
-              "sim",
-              "synth",
-              "place",
-              "boards",
-              "all"
-            ]
+              "schematic",
+              "dataflow",
+              "device"
+            ],
+            "default": "dataflow",
+            "description": "The view shown first by View hardware."
           },
-          "default": [
-            "sim",
-            "synth"
-          ],
-          "description": "Extras of siliconize installed into the private environment."
-        },
-        "siliconizeStudio.pythonPath": {
-          "type": "string",
-          "default": "",
-          "markdownDescription": "Python 3.10 or newer used to create the private environment. Empty: search `python3.x`, `python3` and `python` on the PATH."
-        },
-        "siliconizeStudio.serviceCommand": {
-          "type": "array",
-          "items": {
-            "type": "string"
+          "siliconizeStudio.codeLens.enabled": {
+            "type": "boolean",
+            "default": true,
+            "description": "Show Compile, Simulate, View hardware and Prepare for FPGA above hardware functions, Enable for FPGA above the others, and Run on FPGA at the top of a program."
           },
-          "default": [],
-          "markdownDescription": "Advanced: a command that starts the service (it must speak the protocol on stdio), for example `[\"python\", \"-m\", \"siliconize\", \"serve\"]`. Empty: use the private environment."
-        },
-        "siliconizeStudio.board": {
-          "type": "string",
-          "default": "",
-          "description": "Name of the selected board (set from the status bar)."
-        },
-        "siliconizeStudio.clockMHz": {
-          "type": [
-            "number",
-            "null"
-          ],
-          "default": null,
-          "description": "Target clock in MHz. Null: the board's clock, or the compiler default."
-        },
-        "siliconizeStudio.strict": {
-          "type": "boolean",
-          "default": false,
-          "description": "Raise compiler warnings to errors."
-        },
-        "siliconizeStudio.defaultHardwareView": {
-          "type": "string",
-          "enum": [
-            "schematic",
-            "dataflow",
-            "device"
-          ],
-          "default": "dataflow",
-          "description": "The view shown first by View hardware."
-        },
-        "siliconizeStudio.codeLens.enabled": {
-          "type": "boolean",
-          "default": true,
-          "description": "Show Compile, Simulate, View hardware and Prepare for FPGA above hardware functions, Enable for FPGA above the others, and Run on FPGA at the top of a program."
-        },
-        "siliconizeStudio.logProtocol": {
-          "type": "boolean",
-          "default": false,
-          "description": "Log every message exchanged with the service in the output channel."
+          "siliconizeStudio.logProtocol": {
+            "type": "boolean",
+            "default": false,
+            "description": "Log every message exchanged with the service in the output channel."
+          }
+        }
+      },
+      {
+        "title": "Verification",
+        "properties": {
+          "siliconizeStudio.vectors": {
+            "type": "integer",
+            "default": 1000,
+            "minimum": 1,
+            "description": "How many random test vectors Simulate, Verify and the command-line checks use when the function has too many inputs to try them all. More vectors catch rarer mistakes and take longer."
+          },
+          "siliconizeStudio.seed": {
+            "type": "integer",
+            "default": 1,
+            "description": "Starting number of the random test vectors. The same number gives the same vectors, so a failure can be reproduced; change it to try a different set."
+          },
+          "siliconizeStudio.simulator": {
+            "type": "string",
+            "enum": [
+              "auto",
+              "iverilog",
+              "verilator"
+            ],
+            "default": "auto",
+            "description": "Which open-source simulator runs the generated hardware. Auto picks whichever is installed."
+          },
+          "siliconizeStudio.netlist": {
+            "type": "string",
+            "enum": [
+              "",
+              "ise",
+              "quartus",
+              "vivado",
+              "yosys-xc7",
+              "yosys-xc6s",
+              "yosys-xcup",
+              "yosys-ice40",
+              "yosys-ice40up",
+              "yosys-ecp5",
+              "yosys-machxo2",
+              "yosys-nexus",
+              "yosys-gowin",
+              "yosys-cycloneive",
+              "yosys-cyclone10lp",
+              "yosys-cyclonev",
+              "yosys-efinix",
+              "yosys-polarfire",
+              "yosys-sf2",
+              "yosys-gatemate",
+              "yosys-anlogic",
+              "yosys-quicklogic"
+            ],
+            "default": "",
+            "description": "Which synthesizer builds the netlist that the netlist step of Verify checks against the Python results: a vendor tool (ise: Xilinx, quartus: Intel, vivado: AMD) or the open-source Yosys for one chip family. Empty: Yosys for the selected board's chip family. The command-line checks pass it as --netlist."
+          },
+          "siliconizeStudio.prove": {
+            "type": "boolean",
+            "default": false,
+            "description": "In the command-line checks, also prove (not just test) that the generated Verilog equals the compiler's model for every possible input. Works for combinational and pipelined designs; a hard proof can time out and is then reported as not proved."
+          },
+          "siliconizeStudio.portability": {
+            "type": "boolean",
+            "default": false,
+            "description": "In the command-line checks, also check that the Verilog uses only the portable subset that every vendor tool reads."
+          },
+          "siliconizeStudio.lint": {
+            "type": "boolean",
+            "default": false,
+            "description": "In the command-line checks, also lint the generated Verilog with Verilator (the Verify command always does)."
+          },
+          "siliconizeStudio.sim": {
+            "type": "boolean",
+            "default": false,
+            "description": "In the command-line checks, also run the generated testbench (the Simulate command always does)."
+          },
+          "siliconizeStudio.vcd": {
+            "type": "boolean",
+            "default": false,
+            "description": "With the command-line simulation, also write the waveforms to a .vcd file that you can open in GTKWave or Surfer."
+          },
+          "siliconizeStudio.dumpIr": {
+            "type": "boolean",
+            "default": false,
+            "description": "In the command-line checks, also print the optimized dataflow graph of the function (the Hardware view shows the same graph)."
+          }
+        }
+      },
+      {
+        "title": "Board and build",
+        "properties": {
+          "siliconizeStudio.synth": {
+            "type": "string",
+            "enum": [
+              "",
+              "generic",
+              "spartan6",
+              "xilinx7",
+              "ice40",
+              "ecp5",
+              "gowin"
+            ],
+            "default": "",
+            "description": "In the command-line checks, synthesize with Yosys for this chip family and report the resources used. Empty: not run."
+          },
+          "siliconizeStudio.timing": {
+            "type": "string",
+            "enum": [
+              "",
+              "ise",
+              "quartus",
+              "vivado"
+            ],
+            "default": "",
+            "description": "In the command-line checks, place and route with this vendor tool and report whether the clock is met, with the worst slack. Needs the vendor tool installed. Empty: not run."
+          },
+          "siliconizeStudio.build": {
+            "type": "boolean",
+            "default": false,
+            "description": "In the command-line checks (with a board selected), build the board's bitstream with its tested build flow and report the clock speed and resources used. Needs the board's tools."
+          },
+          "siliconizeStudio.bundle": {
+            "type": "boolean",
+            "default": false,
+            "description": "In the command-line checks (with a board selected), build all the @siliconize.hardware functions of the file as one board design, one core each."
+          },
+          "siliconizeStudio.toolchain": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "default": [],
+            "description": "With a board selected, generate only these build flows instead of all of the board's. Empty: all."
+          },
+          "siliconizeStudio.quick": {
+            "type": "boolean",
+            "default": false,
+            "description": "With a board selected, skip the slow netlist simulation in the command-line checks (lint and the RTL and board simulations still run)."
+          },
+          "siliconizeStudio.leds": {
+            "type": "boolean",
+            "default": false,
+            "description": "With a board selected, show the low bits of each result on the board's LEDs."
+          }
+        }
+      },
+      {
+        "title": "Run",
+        "properties": {
+          "siliconizeStudio.port": {
+            "type": "string",
+            "default": "",
+            "description": "Serial port of the board for Run on FPGA, for example /dev/ttyACM0 or COM3. Empty: the port last used for the board, else found by the board's USB ids. Use sim for the simulated board."
+          },
+          "siliconizeStudio.bitstream": {
+            "type": "string",
+            "default": "",
+            "description": "A bitstream file built elsewhere (for example on another computer that has the vendor tools) that Run on FPGA with bitstream loads without asking. It must be built from this program. Empty: ask."
+          }
+        }
+      },
+      {
+        "title": "Advanced overrides",
+        "properties": {
+          "siliconizeStudio.lanes": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "default": null,
+            "minimum": 1,
+            "description": "Make this many copies of a multi-cycle design that work on consecutive inputs (results stay in order). Null: automatic (see Automatic lanes). Never required."
+          },
+          "siliconizeStudio.maxMultipliers": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "default": null,
+            "minimum": 1,
+            "description": "Share the hardware multipliers so that at most this many are used. Null: as many as the selected board's chip has. Never required."
+          },
+          "siliconizeStudio.maxDividers": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "default": null,
+            "minimum": 1,
+            "description": "Share the hardware dividers so that at most this many are used. Null: no limit. Never required."
+          }
+        }
+      },
+      {
+        "title": "Prototyping (unproven)",
+        "properties": {
+          "siliconizeStudio.exampleArgs": {
+            "type": "string",
+            "default": "",
+            "description": "UNPROVEN prototyping aid: work out the bit widths of unannotated int parameters from example calls, written as a Python list of tuples such as [(1, 2), (300, -5)]. Annotating the parameters is the checked way. Empty: off."
+          },
+          "siliconizeStudio.examples": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "default": [],
+            "description": "UNPROVEN prototyping aid: Python files that are also run to observe calls of the function, so unannotated parameters take their width from those calls. Empty: only the program's own main block is observed."
+          },
+          "siliconizeStudio.exampleMargin": {
+            "type": "integer",
+            "default": 0,
+            "minimum": 0,
+            "description": "With example arguments: extra bits added to every inferred width, for values the examples did not reach."
+          }
         }
       }
-    },
+    ],
     "viewsContainers": {
       "activitybar": [
         {

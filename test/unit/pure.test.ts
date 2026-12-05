@@ -7,6 +7,7 @@ import { FpgaSession } from "../../src/fpgaSession";
 import { buildTree, doctorSummary } from "../../src/sidebarModel";
 import { ConfirmationState, MementoLike } from "../../src/confirm";
 import { formatSummary } from "../../src/format";
+import { commandLineSpec, compileOptions, verifyParams } from "../../src/settingsModel";
 import { displayRun, missingForRun, runSpec } from "../../src/runModel";
 import { LENS_COMMANDS, enableLensFor, enableableFunctions, findFunctions, functionAtLine, hardwareFunctions, lensesFor, lensLine, runLens, parseSignature, returnAnnotation } from "../../src/lensModel";
 import { FALLBACK_RULES, confirmation, floatParams, openQuestions, parseAnswer, refusalModal, validateAnswer } from "../../src/enableModel";
@@ -406,8 +407,8 @@ describe("what the extension contributes", () => {
   const pkg = JSON.parse(fs.readFileSync(path.resolve(__dirname, "../../../package.json"), "utf8"));
   const c = pkg.contributes;
 
-  it("is version 0.3.0 with an activity bar container, its icon and the Hardware tree view", () => {
-    assert.strictEqual(pkg.version, "0.3.0");
+  it("is version 0.4.0 with an activity bar container, its icon and the Hardware tree view", () => {
+    assert.strictEqual(pkg.version, "0.4.0");
     const container = c.viewsContainers.activitybar[0];
     assert.strictEqual(container.id, "siliconize");
     const icon = fs.readFileSync(path.resolve(__dirname, "../../..", container.icon), "utf8");
@@ -424,6 +425,53 @@ describe("what the extension contributes", () => {
     assert.ok(c.commands.find((m: { command: string; icon?: string }) => m.command === "siliconizeStudio.prepareForFpga").icon);
     const inline = c.menus["view/item/context"].filter((m: { when: string }) => m.when.includes("siliconizeFunction")).map((m: { command: string }) => m.command);
     assert.deepStrictEqual(inline, ["siliconizeStudio.compile", "siliconizeStudio.viewHardware", "siliconizeStudio.prepareForFpga"]);
+  });
+
+  it("passes the Automatic lanes setting to the run command: nothing when on, --no-auto-lanes when off", () => {
+    assert.deepStrictEqual(runSpec("py", "/a/b.py", "x").shellArgs, ["-m", "siliconize", "run", "--board", "x", "/a/b.py"]);
+    assert.deepStrictEqual(runSpec("py", "/a/b.py", "x", "sim", undefined, true).shellArgs,
+      ["-m", "siliconize", "run", "--board", "x", "--port", "sim", "/a/b.py"]);
+    assert.deepStrictEqual(runSpec("py", "/a/b.py", "x", "sim", undefined, false).shellArgs,
+      ["-m", "siliconize", "run", "--board", "x", "--port", "sim", "--no-auto-lanes", "/a/b.py"]);
+    const c = JSON.parse(fs.readFileSync(path.resolve(__dirname, "../../../package.json"), "utf8")).contributes.configuration[0].properties["siliconizeStudio.autoLanes"];
+    assert.strictEqual(c.default, true);
+    assert.strictEqual(c.type, "boolean");
+    assert.strictEqual(c.title, "Automatic lanes");
+  });
+
+  describe("settings that mirror the command-line switches", () => {
+    const props = Object.assign({}, ...JSON.parse(fs.readFileSync(path.resolve(__dirname, "../../../package.json"), "utf8"))
+      .contributes.configuration.map((c: { properties: object }) => c.properties));
+    const defaults = (k: string) => props[`siliconizeStudio.${k}`]?.default;
+
+    it("with the defaults sends the compile service nothing the command line would not and runs no extra check", () => {
+      assert.deepStrictEqual(compileOptions(defaults), { board: null, clock: null, strict: false, autoLanes: true, lanes: null,
+        multipliers: null, dividers: null, exampleArgs: null, exampleMargin: 0, examples: [] });
+      assert.deepStrictEqual(verifyParams(defaults), { vectors: 1000, seed: 1, simulator: "auto" });
+      assert.deepStrictEqual(commandLineSpec("py", "/a/b.py", "f", defaults).shellArgs, ["-m", "siliconize", "/a/b.py", "--top", "f"]);
+    });
+
+    it("turns every setting into its switch", () => {
+      const set: Record<string, unknown> = { board: "icebreaker", clockMHz: 25, strict: true, autoLanes: false, lanes: 3,
+        maxMultipliers: 2, maxDividers: 1, vectors: 50, seed: 7, simulator: "verilator", exampleArgs: "[(1, 2)]", examples: ["/e.py"],
+        exampleMargin: 2, sim: true, vcd: true, lint: true, netlist: "yosys-ice40", prove: true, portability: true, synth: "ice40",
+        timing: "ise", build: true, bundle: true, toolchain: ["yosys-nextpnr"], quick: true, leds: true, dumpIr: true };
+      const args = commandLineSpec("py", "/a/b.py", "f", (k) => set[k]).shellArgs;
+      const switches = args.filter((x) => x.startsWith("--"));
+      assert.deepStrictEqual(switches.sort(), ["--board", "--build", "--bundle", "--clock", "--dump-ir", "--example-args",
+        "--example-margin", "--examples", "--lanes", "--leds", "--lint", "--max-dividers", "--max-multipliers", "--netlist",
+        "--no-auto-lanes", "--portability", "--prove", "--quick", "--seed", "--sim", "--simulator", "--strict", "--synth",
+        "--timing", "--toolchain", "--top", "--vcd", "--vectors"]);
+      assert.deepStrictEqual(compileOptions((k) => set[k]), { board: "icebreaker", clock: 25, strict: true, autoLanes: false,
+        lanes: 3, multipliers: 2, dividers: 1, exampleArgs: "[(1, 2)]", exampleMargin: 2, examples: ["/e.py"] });
+      assert.deepStrictEqual(verifyParams((k) => set[k]), { vectors: 50, seed: 7, simulator: "verilator", family: "yosys-ice40" });
+    });
+
+    it("describes every new setting in plain words", () => {
+      for (const k of ["vectors", "lanes", "port", "exampleArgs", "prove"]) {
+        assert.ok(props[`siliconizeStudio.${k}`].description.length > 40, k);
+      }
+    });
   });
 
   it("builds the run command without any shell quoting: the program and its arguments go to the terminal as they are", () => {

@@ -6,11 +6,13 @@
 import * as vscode from "vscode";
 import { BoardBar, ensureBoard } from "./boardBar";
 import { BoardInfo } from "./protocol";
-import { Ctx } from "./ctx";
+import { Ctx, cfg } from "./ctx";
 import { UPGRADE_BUTTON } from "./enableForFpga";
 import { EnvManager } from "./envManager";
 import { lastPortKey } from "./hardwareView";
 import { defaultExec } from "./pythonEnv";
+import { resolveTarget } from "./compile";
+import { commandLineSpec } from "./settingsModel";
 import { RunSpec, SIM_PORT, displayRun, missingForRun, runSpec } from "./runModel";
 
 const terminals = new Map<string, vscode.Terminal>();
@@ -79,7 +81,7 @@ export async function runProgramCommand(ctx: Ctx, env: EnvManager, bar: BoardBar
   if (!board) {
     return;
   }
-  const port = simulated ? SIM_PORT : ctx.extension.globalState.get<string>(lastPortKey(board.name));
+  const port = simulated ? SIM_PORT : cfg().get<string>("port", "") || ctx.extension.globalState.get<string>(lastPortKey(board.name));
   // Same rule as the hardware view: the first time for a board asks once; the simulated board needs no question.
   if (!simulated && ctx.confirmations.needsConfirmation(board.name, port ?? "", false)) {
     const pick = await vscode.window.showWarningMessage(
@@ -111,11 +113,26 @@ export async function runProgramCommand(ctx: Ctx, env: EnvManager, bar: BoardBar
     }
     mode = checked;
   }
-  const bitstream = mode === "bitstream" ? await pickBitstream(board, doc.uri) : undefined;
+  const bitstream = mode === "bitstream" ? cfg().get<string>("bitstream", "") || await pickBitstream(board, doc.uri) : undefined;
   if (mode === "bitstream" && !bitstream) {
     return;
   }
-  const spec = runSpec(env.python, doc.uri.fsPath, board.name, port, bitstream);
+  const spec = runSpec(env.python, doc.uri.fsPath, board.name, port, bitstream, cfg().get<boolean>("autoLanes", true));
+  ctx.log.appendLine(`$ ${displayRun(spec)}`);
+  openTerminal(spec).show();
+}
+
+/**
+ * "Run command-line checks in a terminal": `siliconize FILE --top FN` with the switches of the settings (prove,
+ * portability, synth, timing, build, ...), for the checks the editor's own commands do not cover.
+ */
+export async function commandLineCommand(ctx: Ctx, env: EnvManager, arg: unknown): Promise<void> {
+  const t = await resolveTarget(arg as { uri?: string; name?: string } | undefined);
+  if (!t || !(await t.doc.save())) {
+    return;
+  }
+  await env.ensureReady();
+  const spec = commandLineSpec(env.python, t.doc.uri.fsPath, t.fn.name, (k) => cfg().get(k));
   ctx.log.appendLine(`$ ${displayRun(spec)}`);
   openTerminal(spec).show();
 }

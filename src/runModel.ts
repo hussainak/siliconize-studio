@@ -16,13 +16,17 @@ export interface RunSpec {
 
 export const SIM_PORT = "sim";
 
-/** `<python> -m siliconize run --board B [--port P] [--bitstream BIN] FILE`, started in the folder of FILE. */
-export function runSpec(python: string, file: string, board: string, port?: string, bitstream?: string): RunSpec {
+/**
+ * `<python> -m siliconize run --board B [--port P] [--bitstream BIN] [--no-auto-lanes] FILE`, started in the folder
+ * of FILE. `autoLanes` is the "Automatic lanes" setting; off, the run gets one lane per loop design.
+ */
+export function runSpec(python: string, file: string, board: string, port?: string, bitstream?: string,
+  autoLanes = true): RunSpec {
   return {
     name: `Siliconize: ${path.basename(file)}`,
     shellPath: python,
     shellArgs: ["-m", "siliconize", "run", "--board", board, ...(port ? ["--port", port] : []),
-      ...(bitstream ? ["--bitstream", bitstream] : []), file],
+      ...(bitstream ? ["--bitstream", bitstream] : []), ...(autoLanes ? [] : ["--no-auto-lanes"]), file],
     cwd: path.dirname(file),
   };
 }

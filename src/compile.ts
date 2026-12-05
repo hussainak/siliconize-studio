@@ -4,6 +4,7 @@
 // Compile, simulate, verify: the service calls behind the lenses, plus diagnostics.
 import * as fs from "fs";
 import * as vscode from "vscode";
+import { compileOptions, verifyParams } from "./settingsModel";
 import { Ctx, cfg, isCancel, message } from "./ctx";
 import { EnvDeclined, reportError } from "./envManager";
 import { FunctionDef, findFunctions, functionAtLine } from "./lensModel";
@@ -115,7 +116,7 @@ export async function compileTarget(ctx: Ctx, t: Target, opts: { quiet?: boolean
             text: t.doc.getText(),
             version: t.doc.version,
             top: t.fn.name,
-            options: { board, clock: cfg().get<number | null>("clockMHz", null), strict: cfg().get<boolean>("strict", false) },
+            options: compileOptions((k) => cfg().get(k)),
           },
           src.token,
         );
@@ -201,7 +202,7 @@ export async function simulateCommand(ctx: Ctx, arg?: { uri?: string; name?: str
       { location: vscode.ProgressLocation.Notification, title: `Siliconize: simulating ${t.fn.name}`, cancellable: true },
       (_p, token) => {
         token.onCancellationRequested(() => src.cancel());
-        return ctx.client.request("simulate", { inputHash: hashOf(e) }, src.token);
+        return ctx.client.request("simulate", { inputHash: hashOf(e), ...verifyParams((k) => cfg().get(k)) }, src.token);
       },
     );
     if (r.ok) {
@@ -251,7 +252,7 @@ export async function runVerify(
     onStep?.(s);
   });
   try {
-    const r: VerifyResult = await ctx.client.request("verify", { inputHash, steps, vectors: 1000, seed: 1 }, token);
+    const r: VerifyResult = await ctx.client.request("verify", { inputHash, steps, ...verifyParams((k) => cfg().get(k)) }, token);
     return r.steps;
   } catch (e) {
     if (!isCancel(e)) {
